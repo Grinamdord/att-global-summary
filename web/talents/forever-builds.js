@@ -288,4 +288,41 @@ window.ATT_TALENT_BUILDS = {
 			],
 		},
 	],
+	// WHAT: Druid drafts (added 2026-11-26, incident-007: Druid had been left out of the per-spec drafts).
+	// WHY:  Method.gg's Forever Druid guide (updated 26 Nov 2026) recommends Feral for levelling and Balance after 30;
+	//       it names talents in prose without point counts, so counts and fill-in points are Claude's.
+	DRUID: [
+		{
+			id: 'druid-feral', name: 'Feral (cat levelling)', draft: true,
+			source: { label: 'Method.gg – Druid levelling', url: 'https://www.method.gg/wow-forever/wow-forever-druid-leveling-guide-and-talents' },
+			notes: 'Method recommends Feral: Ferocity first, Feral Swiftness, Savage Fury, Leader of the Pack, Predatory Strikes, Shifting Power as the capstone, then Genesis, Nature\'s Majesty and Nature\'s Reach in Balance and Heart of the Wild in Restoration. Point counts, the order of the rest and the fill-in talents are Claude\'s. Check it against a guide before relying on it.',
+			points: [
+				['Ferocity', 5], ['Feral Swiftness', 2], ['Feral Instinct', 3], ['Savage Fury', 2], ['Feral Charge', 1], ['Sharpened Claws', 2],
+				['Predatory Strikes', 3], ['Predatory Discipline', 1], ['Blood Frenzy', 2], ['Leader of the Pack', 1], ['Shredding Attacks', 3],
+				['Rend and Tear', 5], ['Shifting Power', 1], ['Natural Instinct', 2],
+				['Genesis', 5], ['Nature\'s Majesty', 2], ['Nature\'s Reach', 2], ['Heart of the Wild', 5], ['Furor', 4],
+			],
+		},
+		{
+			id: 'druid-balance', name: 'Balance (Moonkin)', draft: true,
+			source: { label: 'Method.gg – Druid levelling', url: 'https://www.method.gg/wow-forever/wow-forever-druid-leveling-guide-and-talents' },
+			notes: 'Method gives Balance as the after-30 option: Genesis, Nature\'s Splendor, Nature\'s Reach, Moonglow, Insect Swarm at 25, plus Reflection and Naturalist in Restoration. Point counts, the path to Moonkin Form at 40 and the fill-in talents are Claude\'s. Check it against a guide before relying on it.',
+			points: [
+				['Genesis', 5], ['Starlight Wrath', 5], ['Nature\'s Majesty', 2], ['Nature\'s Reach', 2], ['Moon and Stars', 1], ['Insect Swarm', 1],
+				['Moon and Stars', 1], ['Moonglow', 3], ['Nature\'s Splendor', 1], ['Vengeance', 5], ['Nature\'s Grace', 1], ['Eclipse', 3],
+				['Moonkin Form', 1],
+				['Heart of the Wild', 5], ['Naturalist', 5], ['Reflection', 3], ['Improved Starfire', 2], ['Dreamstate', 5],
+			],
+		},
+		{
+			id: 'druid-resto', name: 'Restoration (healing)', draft: true,
+			notes: 'Claude\'s draft for healing (dungeons, or a dual-spec healing set): Restoration to Wild Growth by 43 (Heart of the Wild, Naturalist, Reflection, Gift of Nature, Swiftmend, Nature\'s Swiftness, Living Spirit, Improved Regrowth), then Genesis and Moonglow in Balance. Method\'s guide has no Restoration build. Check it against a guide before relying on it.',
+			points: [
+				['Heart of the Wild', 5], ['Nature\'s Focus', 5], ['Naturalist', 5], ['Reflection', 3], ['Gift of Nature', 5], ['Bloom', 1],
+				['Improved Rejuvenation', 3], ['Swiftmend', 1], ['Tranquil Spirit', 5], ['Nature\'s Swiftness', 1], ['Living Spirit', 3],
+				['Improved Regrowth', 5], ['Wild Growth', 1],
+				['Genesis', 5], ['Moonglow', 3],
+			],
+		},
+	],
 };

@@ -72,8 +72,8 @@ The **Talents** view (third option in the Table | History | Talents switch) tell
   - Talent states: the **next** talent glows gold; **in progress** has a green border; **finished** (every point the plan puts there) is greyed out with ✓; **planned later** is dimmed with a dashed border; points **beyond the plan** have an orange border.
   - Beside the trees is the build's point list by level: done steps are greyed, the next ones highlighted, and it opens scrolled to the next step.
 - **Draft builds:** every class has one draft per specialization, three each, all legal 51-point paths in the Forever trees.
-  - **From Method.gg's guides** (WoW Forever levelling guides, updated 14–24 Nov 2026): Warrior Arms and Protection, Mage Frost, Hunter Beast Mastery, Paladin Retribution, and all three Warlock specs. Claude filled in any points the guides didn't name.
-  - **Mostly Claude's own**, because no guide covers them: the rest, including all Priest, Rogue and Shaman drafts. Check them against a guide.
+  - **From Method.gg's guides** (WoW Forever levelling guides, updated 14–24 Nov 2026): Warrior Arms and Protection, Mage Frost, Hunter Beast Mastery, Paladin Retribution, all three Warlock specs, and Druid Feral and Balance (Method.gg names the talents; the point counts are Claude's). Claude filled in any points the guides didn't name.
+  - **Mostly Claude's own**, because no guide covers them: the rest, including all Priest, Rogue and Shaman drafts and Druid Restoration. Check them against a guide.
   - Each draft's note in the editor says which parts came from where.
 - **Edit:** opens the build editor, with the three trees and the ordered list of 51 points by level.
   - **Click a talent** to add a point, after the selected step if one is selected. **Right-click** removes its last point.
@@ -132,11 +132,12 @@ Third-party content, not covered by the MIT license:
 
 1. Bump `## Version:` in `addon/AttGlobalSummary/AttGlobalSummary.toc`.
 2. If `art/icon.svg` changed: `powershell -ExecutionPolicy Bypass -File tools\build-art.ps1`. This writes `addon/AttGlobalSummary/media/icon.tga`, `art/curseforge-logo.png` and `web/icon.svg`.
-3. Run `powershell -ExecutionPolicy Bypass -File tools\build-release.ps1`. It writes two zips into `dist/`:
+3. Run `node tools\check-builds.js`. It fails if a class in the tree data has no builds, or if a build has an unknown talent, the wrong number of points, or points out of legal order.
+4. Run `powershell -ExecutionPolicy Bypass -File tools\build-release.ps1`. It writes two zips into `dist/`:
    - `AttGlobalSummary-<version>.zip`: the addon. Upload this to CurseForge.
    - `AttGlobalSummary-Dashboard-<version>.zip`: the dashboard, as a separate download.
    - Both are built from an allow-list. The build stops if a private file gets in: `blizzard-api.json`, `media-cache.json`, `talent-plans.json`, `settings.json`, `__pycache__`.
-4. The CurseForge page text is in `docs/curseforge-description.md`.
+5. The CurseForge page text is in `docs/curseforge-description.md`.
 
 ## In-game commands
 
