@@ -577,6 +577,12 @@
 				{ id: 'professions', title: 'Professions', rows: buildProfessions(chars) },
 			],
 			meta: data.meta || {},
+			// WHAT: Raw crafting data for the Crafting view (crafting-view.js), passed through untouched.
+			// WHY:  It covers ignored characters too (the bank alt holds the materials), unlike `chars`.
+			crafting: {
+				crafters: data.crafters || {}, inventory: data.inventory || {}, itemNames: data.itemNames || {},
+				characters: data.characters || {}, ignored: data.ignored || {},
+			},
 		};
 	}
 

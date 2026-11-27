@@ -31,9 +31,10 @@ When: the scan runs on PLAYER_LOGOUT (logout, exit, character switch, /reload) â
       `/attsummary save` reloads the UI to trigger that on demand.
 ]]
 
--- WHAT: Capture this addon's folder name from the varargs WoW passes to every addon file.
--- WHY:  Lets the ADDON_LOADED handler recognise our own load event without hard-coding the name twice.
-local ADDON_NAME = ...
+-- WHAT: Capture this addon's folder name and its private namespace table from the varargs WoW passes to every file.
+-- WHY:  The name lets ADDON_LOADED recognise our own load event. The namespace (`ns`) is shared only by this addon's
+--       files, so Crafting.lua can reuse InitDB / GetCharacterKey without making them globals.
+local ADDON_NAME, ns = ...
 
 -- WHAT: Version of the SavedVariables layout written below.
 -- WHY:  The dashboard can branch on this; bumped to 2 when zones switched from a configured list to "all zones".
@@ -132,6 +133,14 @@ local function InitDB()
 	-- WHAT: Progress history per character key: a list of daily snapshots (see RecordHistory).
 	-- WHY:  Kept outside `characters` because each save replaces the character entry wholesale; history must survive.
 	db.history = db.history or {}
+	-- WHAT: Known recipes per crafting character, keyed by character key (see Crafting.lua).
+	-- WHY:  Kept outside `characters` because each logout scan replaces the character entry wholesale, while recipes
+	--       are only re-read when a profession window opens.
+	db.crafters = db.crafters or {}
+	-- WHAT: Bag/bank item counts per character, and material names (see Inventory.lua).
+	-- WHY:  The crafting tooltip and the dashboard's mail list need to know who holds which materials.
+	db.inventory = db.inventory or {}
+	db.itemNames = db.itemNames or {}
 	return db
 end
 
@@ -1183,6 +1192,8 @@ local function ScanOnLogout()
 	-- WHAT: Drop the old talent-API diagnostic left in files by pre-release builds.
 	-- WHY:  It was only needed to discover Forever's talent API (C_Traits, now used by ReadTalents).
 	db.talentProbe = nil
+	-- WHAT: Drop the crafting-API diagnostic (removed CraftProbe.lua). WHY: Its answers are recorded; it was ~290 KB.
+	db.craftProbe = nil
 	-- WHAT: Ignored characters are not scanned (no logout freeze). Their existing data is kept but hidden by the
 	--       dashboard, so un-ignoring restores them immediately (user mis-clicks lose nothing).
 	if db.ignored[GetCharacterKey()] then
@@ -1314,6 +1325,7 @@ local function RefreshOptions()
 		((entry and entry.lastUpdated) and date("%Y-%m-%d %H:%M", entry.lastUpdated) or "never"))
 	f.autoCheck:SetChecked(db.config.autoScan and true or false)
 	f.minimapCheck:SetChecked(not db.config.minimapHidden)
+	f.craftCheck:SetChecked(db.config.craftTooltip ~= false)
 
 	local list = CharacterList()
 	local current = GetCharacterKey()
@@ -1344,7 +1356,7 @@ end
 --       UIPanelScrollFrameTemplate) exist on both Retail and Classic-era clients, unlike the newer menu APIs.
 local function CreateOptions()
 	local f = CreateFrame("Frame", "AttGlobalSummaryOptions", UIParent, "BasicFrameTemplateWithInset")
-	f:SetSize(330, 430)
+	f:SetSize(330, 456)
 	f:SetPoint("CENTER")
 	f:SetFrameStrata("DIALOG")
 	f:SetClampedToScreen(true)
@@ -1384,8 +1396,15 @@ local function CreateOptions()
 		if db.config.minimapHidden then Print("Minimap button hidden. Reopen this window with /attsummary options.") end
 	end)
 
+	-- WHAT: Turns the "Craftable: ..." item tooltip line on/off (Crafting.lua reads db.config.craftTooltip).
+	-- WHY:  Some players run several tooltip addons and want fewer lines. Stored as false only when turned off, so the
+	--       default (nil) means on.
+	f.craftCheck = CreateCheck(f, "Crafting line in item tooltips")
+	f.craftCheck:SetPoint("TOPLEFT", f.minimapCheck, "BOTTOMLEFT", 0, -2)
+	f.craftCheck:SetScript("OnClick", function(self) InitDB().config.craftTooltip = self:GetChecked() and true or false end)
+
 	local header = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	header:SetPoint("TOPLEFT", f.minimapCheck, "BOTTOMLEFT", 2, -12)
+	header:SetPoint("TOPLEFT", f.craftCheck, "BOTTOMLEFT", 2, -12)
 	header:SetText("Characters (uncheck to ignore)")
 
 	-- WHAT: Scrollable character list.
@@ -1469,6 +1488,13 @@ end
 -- ---------------------------------------------------------------------------------------------
 -- Events
 -- ---------------------------------------------------------------------------------------------
+
+-- WHAT: Helpers shared with this addon's other files (Crafting.lua) through the private namespace.
+-- WHY:  One definition of the saved-data layout, character key and chat prefix for every file.
+ns.InitDB = InitDB
+ns.GetCharacterKey = GetCharacterKey
+ns.Print = Print
+ns.GetClassColorHex = GetClassColorHex
 
 -- WHAT: Event frame for WoW events.
 -- WHY:  Standard addon pattern; WoW only delivers events to frames.
@@ -1645,8 +1671,17 @@ SlashCmdList.ATTGLOBALSUMMARY = function(msg)
 		else
 			Print("No data for " .. key .. ".")
 		end
+		-- WHAT: Drop its known recipes as well. WHY: A deleted crafter must stop appearing in tooltips.
+		if db.crafters[key] then db.crafters[key] = nil; Print("Forgot " .. key .. "'s recipes.") end
+		-- WHAT: And its bag/bank counts. WHY: A deleted character's materials must not appear in mail lists.
+		if db.inventory[key] then db.inventory[key] = nil; Print("Forgot " .. key .. "'s bags and bank.") end
+
+	elseif cmd == "crafters" then
+		-- WHAT: List every saved crafter, profession, skill and recipe count (Crafting.lua).
+		-- WHY:  Lets the user check in-game what the tooltip line knows, without opening the dashboard.
+		if ns.PrintCrafters then ns.PrintCrafters() end
 
 	else
-		Print("Commands: /attsummary [scan] | options | save | auto [on|off] | minimap | ignore [name] | unignore [name] | ignored | forget [Name-Realm]")
+		Print("Commands: /attsummary [scan] | options | save | auto [on|off] | minimap | ignore [name] | unignore [name] | ignored | forget [Name-Realm] | crafters")
 	end
 end

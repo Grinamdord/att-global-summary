@@ -30,3 +30,5 @@
 # WHY:  Files this addon next to ATT in the AddOns list, in every client language (names must match exactly to group).
 
 AttGlobalSummary.lua
+Inventory.lua
+Crafting.lua

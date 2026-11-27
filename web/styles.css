@@ -412,3 +412,32 @@ table.matrix { border-collapse: separate; border-spacing: 0; }
 .tl-render:hover .tl-bd-seg { opacity: 1; }
 .tl-render img { z-index: 1;
 	position: absolute; width: 349%; height: auto; left: -124.7%; top: -49.3%; max-width: none; }
+
+/* ---------- Crafting view (crafting-view.js) ---------- */
+/* WHAT: Two columns: crafters' recipes with quantity boxes on the left, the mail list on the right.
+   WHY:  The user ticks crafts and reads the resulting mail list side by side, without scrolling between them. */
+.cr-wrap { padding: 12px 14px; }
+.cr-top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
+.cr-top input[type=search] { background: var(--header); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 5px 8px; min-width: 220px; font: inherit; }
+.cr-top .error { color: #ff8a80; }
+.cr-cols { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(320px, 1fr); gap: 14px; align-items: start; }
+.cr-crafter { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; margin-bottom: 8px; }
+.cr-crafter > summary { cursor: pointer; padding: 8px 12px; font-weight: 700; font-size: 14px; }
+.cr-sub { color: var(--muted); font-weight: 400; font-size: 12px; margin-left: 6px; }
+.cr-prof { padding: 6px 12px 2px; color: #ffd479; font-weight: 600; border-top: 1px solid var(--line); }
+.cr-row { display: grid; grid-template-columns: 56px minmax(160px, 1fr) minmax(0, 1.3fr); gap: 8px; align-items: center; padding: 2px 12px; cursor: pointer; }
+.cr-row:hover { background: #222732; }
+.cr-row.on { background: #1f2c3d; }
+.cr-row input { width: 48px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 3px; padding: 2px 4px; font: inherit; }
+.cr-mats { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* WHAT: The mail list stays in view while the recipe list scrolls. */
+.cr-mail { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px 14px; position: sticky; top: 60px; max-height: calc(100vh - 80px); overflow: auto; }
+.cr-mail h3 { margin: 0 0 6px; font-size: 15px; }
+.cr-mail h4 { margin: 0 0 2px; font-size: 13px; }
+.cr-mail ul { margin: 4px 0 0; padding-left: 20px; line-height: 1.6; }
+.cr-block { border-top: 1px solid var(--line); padding: 8px 0; }
+.cr-from { margin-top: 4px; }
+.cr-note { color: var(--muted); font-size: 12px; }
+.cr-ok { color: #7fdc8a; font-weight: 600; font-size: 12px; margin-left: 4px; }
+.cr-warn { color: #ffcc55; background: #2a2618; border-radius: 4px; padding: 6px 8px; font-size: 12px; }
+.cr-missing h4 { color: #ff8a80; }

@@ -43,6 +43,11 @@ WEB_DIR = os.path.dirname(os.path.abspath(__file__))
 #       backed up. Outside web/ so it's only reachable through the /api/plans route below.
 PLANS_PATH = os.path.join(os.path.dirname(WEB_DIR), "data", "talent-plans.json")
 PLANS_MAX_BYTES = 1_000_000
+# WHAT: The Crafting view's ticks (which crafts, how many, which character sends materials).
+# WHY:  Same reason as the talent plans: browser storage can be wiped; a project-folder file survives.
+CRAFTS_PATH = os.path.join(os.path.dirname(WEB_DIR), "data", "craft-picks.json")
+# WHAT: Every JSON file the dashboard may read and write, by route. WHY: One shared, guarded read/write path.
+STORES = {"/api/plans": PLANS_PATH, "/api/crafts": CRAFTS_PATH}
 
 # WHAT: Battle.net API access for character renders: credentials file (you create it) and an answer cache.
 # WHY:  Blizzard's character-media endpoint returns the render/portrait images its armory shows (regenerated at every
@@ -260,25 +265,25 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             query = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
             name = (query.get("name") or [""])[0][:64]
             return self.send_json(MEDIA.media(name))
-        if path == "/api/plans":
-            # WHAT: The saved talent plans, or {} before the first save.
+        if path in STORES:
+            # WHAT: A saved dashboard file (talent plans, crafting ticks), or {} before its first save.
             try:
-                with open(PLANS_PATH, "r", encoding="utf-8") as f:
+                with open(STORES[path], "r", encoding="utf-8") as f:
                     return self.send_json(json.load(f))
             except FileNotFoundError:
                 return self.send_json({})
             except (OSError, ValueError) as e:
-                return self.send_json({"error": f"could not read plans: {e}"}, 500)
+                return self.send_json({"error": f"could not read {os.path.basename(STORES[path])}: {e}"}, 500)
         return super().do_GET()
 
     def do_PUT(self):
-        """WHAT: Saves the talent plans (the only write route).
+        """WHAT: Saves one of the dashboard's files (talent plans, crafting ticks): the only write routes (STORES).
         WHY:  Requires Content-Type application/json and an X-AttSum header: a page on another site can't send those
               to 127.0.0.1 without a CORS preflight, which this server never approves, so only the dashboard itself
               can write. The body must be a JSON object under 1 MB; it's written to a temp file then swapped in, so a
               crash mid-write never leaves a half-written file."""
         path = self.path.split("?", 1)[0]
-        if path != "/api/plans":
+        if path not in STORES:
             return self.send_json({"error": "not found"}, 404)
         if self.headers.get("X-AttSum") != "1" or not (self.headers.get("Content-Type") or "").startswith("application/json"):
             return self.send_json({"error": "forbidden"}, 403)
@@ -291,11 +296,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.send_json({"error": "not JSON"}, 400)
         if not isinstance(data, dict):
             return self.send_json({"error": "expected an object"}, 400)
-        os.makedirs(os.path.dirname(PLANS_PATH), exist_ok=True)
-        tmp = PLANS_PATH + ".tmp"
+        target = STORES[path]
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        tmp = target + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=1)
-        os.replace(tmp, PLANS_PATH)
+        os.replace(tmp, target)
         return self.send_json({"ok": True})
 
     def log_message(self, fmt, *args):

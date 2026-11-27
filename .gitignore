@@ -11,6 +11,7 @@ data/settings.json
 
 # Personal data and working notes: kept locally, never published (public GitHub repo).
 data/talent-plans.json
+data/craft-picks.json
 .claude/
 docs/incidents/
 # Local icon copies: the dashboard loads icons from Wowhead's server; Blizzard art isn't redistributed.

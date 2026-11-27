@@ -154,7 +154,7 @@
 				t.lastModified = null;
 				return;
 			}
-			const merged = { characters: {}, meta: null, ignored: {}, attRanks: {}, history: {}, awLogs: {} };
+			const merged = { characters: {}, meta: null, ignored: {}, attRanks: {}, history: {}, awLogs: {}, crafters: {}, inventory: {}, itemNames: {} };
 			for (const f of files) {
 				// WHAT: Profession skill levels from ATT's own saved data, keyed by lower-case character name.
 				// WHY:  ATT stores them for every character, so levels show without logging into each one.
@@ -182,6 +182,22 @@
 					const prev = merged.characters[key];
 					if (!prev || (ch.lastUpdated || 0) > (prev.lastUpdated || 0)) merged.characters[key] = ch;
 				}
+				// WHAT: Crafting data (Crafting.lua / Inventory.lua): per character, the newest copy of each profession, of the
+				//       bags and of the bank wins; material names are pooled.
+				// WHY:  A character copied between accounts would otherwise keep whichever file happened to load last.
+				for (const [key, cr] of Object.entries(sv.crafters || {})) {
+					const into = merged.crafters[key] = merged.crafters[key] || { name: cr.name, classColor: cr.classColor, professions: {} };
+					for (const [prof, p] of Object.entries(cr.professions || {})) {
+						const prev = into.professions[prof];
+						if (!prev || (p.scanned || 0) > (prev.scanned || 0)) into.professions[prof] = p;
+					}
+				}
+				for (const [key, inv] of Object.entries(sv.inventory || {})) {
+					const into = merged.inventory[key] = merged.inventory[key] || { name: inv.name, classColor: inv.classColor };
+					if ((inv.bagsAt || 0) >= (into.bagsAt || 0) && inv.bags) { into.bags = inv.bags; into.bagsAt = inv.bagsAt; }
+					if ((inv.bankAt || 0) >= (into.bankAt || 0) && inv.bank) { into.bank = inv.bank; into.bankAt = inv.bankAt; }
+				}
+				Object.assign(merged.itemNames, sv.itemNames || {});
 				// WHAT: Merge progress history per character, de-duplicated by save time (ts).
 				// WHY:  A character copied between accounts would otherwise show every point twice.
 				for (const [key, list] of Object.entries(sv.history || {})) {
@@ -634,7 +650,10 @@
 		// WHAT: Table | History view switch (per tab, remembered).
 		// WHY:  The history chart is a different view of the same characters, not another tab of data.
 		// WHAT: Talents view only exists for Forever (its trees/builds are Forever's; Retail's talent system differs).
-		const views = [['table', 'Table'], ['history', 'History']].concat(tabId === 'forever' ? [['talents', 'Talents']] : []);
+		// WHAT: Crafting view wherever the addon has saved recipes (it also works on Retail's profession window).
+		const hasCrafters = !!(model && model.crafting && Object.keys(model.crafting.crafters).length);
+		const views = [['table', 'Table'], ['history', 'History']].concat(tabId === 'forever' ? [['talents', 'Talents']] : [])
+			.concat(tabId === 'forever' || hasCrafters ? [['crafting', 'Crafting']] : []);
 		const savedView = localStorage.getItem('attsum.view.' + tabId);
 		const view = views.some(([v]) => v === savedView) ? savedView : 'table';
 		const viewSwitch = model ? `<span class="seg view">` + views.map(([v, l]) =>
@@ -653,7 +672,13 @@
 
 		// WHAT: Content: table, or instructions / error.
 		const content = document.getElementById('content');
-		if (model && model.chars.length && view === 'talents') {
+		if (model && view === 'crafting') {
+			// WHAT: Crafting view (crafting-view.js): ticked crafts → mail list. Shown even with no dashboard characters,
+			//       since a crafter or bank alt may be all that's saved.
+			content.innerHTML = AttCraftView.html(model, tabId);
+			AttCraftView.afterRender(content);
+			content.model = null;
+		} else if (model && model.chars.length && view === 'talents') {
 			// WHAT: Talents view (talents-view.js): build per character + next talent + build editor.
 			content.innerHTML = AttTalentView.html(model, tabId);
 			AttTalentView.afterRender(content);
@@ -731,6 +756,7 @@
 		}
 		if (AttHistory.handleClick(ev.target, state.active)) { render(); return; }
 		if (AttTalentView.handleClick(ev.target, ev)) { render(); return; }
+		if (AttCraftView.handleClick(ev.target)) { render(); return; }
 		// WHAT: Corner sort switch (Name | Level).
 		const sortLink = ev.target.closest('[data-sort]');
 		if (sortLink) {
@@ -764,6 +790,7 @@
 	// WHAT: Zone grouping switch (continent / expansion).
 	document.addEventListener('change', ev => {
 		if (AttTalentView.handleChange(ev.target)) { render(); return; }
+		if (AttCraftView.handleChange(ev.target)) { render(); return; }
 		if (ev.target.id === 'grouping') {
 			localStorage.setItem('attsum.grouping.' + state.active, ev.target.value);
 			render();
@@ -775,7 +802,7 @@
 	});
 
 	// WHAT: Talents editor: typing a build name, and right-click to remove a talent's last point.
-	document.addEventListener('input', ev => { AttTalentView.handleInput(ev.target); });
+	document.addEventListener('input', ev => { AttTalentView.handleInput(ev.target); AttCraftView.handleInput(ev.target); });
 	document.addEventListener('contextmenu', ev => {
 		if (AttTalentView.handleContextMenu(ev.target)) { ev.preventDefault(); render(); }
 	});
@@ -824,6 +851,7 @@
 				if (state.tabs[tabId]) ingest(tabId, text, FILE_NAME + ' (preloaded)', Date.now());
 			}
 			await AttTalentView.init(render, false);
+			await AttCraftView.init(render, false);
 			render();
 			return;
 		}
@@ -836,6 +864,8 @@
 					state.server = true;
 					// WHAT: Talent plans live in the project folder via serve.py (see talents-view.js).
 					await AttTalentView.init(render, true);
+					// WHAT: Crafting ticks live in the project folder too (data/craft-picks.json).
+					await AttCraftView.init(render, true);
 					await pollServer();
 					render();
 					setInterval(pollServer, 5000);
@@ -855,6 +885,7 @@
 			}
 		}
 		await AttTalentView.init(render, false);
+		await AttCraftView.init(render, false);
 		render();
 	})();
 })();

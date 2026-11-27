@@ -43,7 +43,7 @@ function Assert-ZipClean([string]$zipPath, [string[]]$allowed) {
 	try {
 		foreach ($entry in $zip.Entries) {
 			$n = $entry.FullName
-			if ($n -match '(^|/)(blizzard-api|media-cache|talent-plans|settings)\.json$|\.tmp$|(^|/)__pycache__/|/web/icons/') {
+			if ($n -match '(^|/)(blizzard-api|media-cache|talent-plans|craft-picks|settings)\.json$|\.tmp$|(^|/)__pycache__/|/web/icons/') {
 				throw "Private file in $zipPath : $n"
 			}
 			if (-not ($allowed | Where-Object { $n -like $_ })) { throw "Unexpected file in $zipPath : $n" }
@@ -52,13 +52,18 @@ function Assert-ZipClean([string]$zipPath, [string[]]$allowed) {
 }
 
 # ---- Addon zip: the AttGlobalSummary folder exactly as it goes into Interface\AddOns ----
-$addonFiles = @('AttGlobalSummary.toc', 'AttGlobalSummary.lua', 'media\icon.tga')
+$addonFiles = @('AttGlobalSummary.toc', 'AttGlobalSummary.lua', 'Inventory.lua', 'Crafting.lua', 'media\icon.tga')
+# WHAT: Every code file the TOC loads must be in the list above.
+# WHY:  A file the TOC names but the zip lacks makes the released addon fail to load it (Crafting.lua nearly shipped
+#       that way); this catches the next new file automatically.
+$tocFiles = Get-Content (Join-Path $addonDir 'AttGlobalSummary.toc') | Where-Object { $_ -match '^\s*[^#\s].*\.lua\s*$' } | ForEach-Object { $_.Trim() }
+foreach ($f in $tocFiles) { if ($addonFiles -notcontains $f) { throw "The TOC loads $f but build-release.ps1 doesn't pack it" } }
 $addonZip = Join-Path $dist "AttGlobalSummary-$version.zip"
 # WHAT: The project LICENSE goes inside the addon folder too. WHY: MIT asks for the notice to travel with every copy.
 $addonEntries = @($addonFiles | ForEach-Object { @{ Src = (Join-Path $addonDir $_); Dst = "AttGlobalSummary/$_" } }) +
 	@(@{ Src = (Join-Path $root 'LICENSE'); Dst = 'AttGlobalSummary/LICENSE' })
 New-Zip $addonZip $addonEntries
-Assert-ZipClean $addonZip @('AttGlobalSummary/AttGlobalSummary.toc', 'AttGlobalSummary/AttGlobalSummary.lua', 'AttGlobalSummary/media/icon.tga', 'AttGlobalSummary/LICENSE')
+Assert-ZipClean $addonZip @('AttGlobalSummary/AttGlobalSummary.toc', 'AttGlobalSummary/AttGlobalSummary.lua', 'AttGlobalSummary/Inventory.lua', 'AttGlobalSummary/Crafting.lua', 'AttGlobalSummary/media/icon.tga', 'AttGlobalSummary/LICENSE')
 
 # ---- Dashboard zip: web/ (code, talent data), launcher, example configs, docs ----
 $webDir = Join-Path $root 'web'
