@@ -27,7 +27,7 @@ AllTheThings shows the character you're logged in on. ATT Global Summary saves e
 
 **Dashboard (Windows):**
 1. Install [Python 3](https://www.python.org/downloads/) and tick *Add python.exe to PATH*.
-2. Download the dashboard zip: **DASHBOARD_DOWNLOAD_LINK**. Unzip it anywhere.
+2. Download the dashboard zip: [latest release on GitHub](https://github.com/Grinamdord/att-global-summary/releases/latest) (the *AttGlobalSummary-Dashboard* zip). Unzip it anywhere.
 3. Double-click **Start Dashboard.cmd**. Your browser opens the dashboard. Keep the console window open while you use it.
 4. Log out of each character once, so the addon saves its numbers.
 
@@ -48,7 +48,7 @@ Retail and WoW: Forever, the same as AllTheThings. The talent planner is for For
 ## Credits
 
 - [AllTheThings](https://www.curseforge.com/wow/addons/all-the-things), which provides all the collection data. This addon only reads it.
-- Talent tree data and icons for WoW: Forever come from [talentsforever.com](https://talentsforever.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Talent tree data for WoW: Forever comes from [talentsforever.com](https://talentsforever.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Icons load from Wowhead's icon server.
 - Draft levelling builds are partly based on Method.gg's WoW: Forever guides. They're editable, so check them against a current guide.
 
-Author: Grinamdord
+Author: Grinamdord · Source and issues: [github.com/Grinamdord/att-global-summary](https://github.com/Grinamdord/att-global-summary)

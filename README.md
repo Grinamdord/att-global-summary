@@ -122,7 +122,11 @@ foreach ($f in '_retail_','_forever_') {
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The talent tree data is CC BY 4.0 (talentsforever.com). World of Warcraft names and art belong to Blizzard Entertainment.
+MIT, see [LICENSE](LICENSE).
+
+Third-party content, not covered by the MIT license:
+- `web/talents/forever-trees.js`: WoW: Forever talent tree data from [talentsforever.com](https://talentsforever.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- World of Warcraft names, icons and character renders belong to Blizzard Entertainment. Icons and renders load from Wowhead's and Blizzard's servers at run time and aren't included in this project.
 
 ## Releasing
 

@@ -19,12 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-Third-party data (not covered by the MIT license above):
-- web/talents/forever-trees.js: WoW: Forever talent tree data from talentsforever.com,
-  licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
-- World of Warcraft names, icons and character renders shown by the dashboard belong to
-  Blizzard Entertainment; icons and renders are loaded from Wowhead's and Blizzard's servers
-  at run time and are not included in this project.
