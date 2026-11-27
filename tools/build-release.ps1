@@ -1,0 +1,78 @@
+﻿<#
+  WHAT: Builds the two release downloads into dist/:
+        - AttGlobalSummary-<version>.zip            the addon (upload this to CurseForge)
+        - AttGlobalSummary-Dashboard-<version>.zip  the local web dashboard (GitHub release / separate download)
+  WHY:  CurseForge hosts only the addon folder players drop into Interface\AddOns; the dashboard is a separate program.
+        Both zips are built from an explicit ALLOW-list of files, never "everything in the folder", so private files
+        (data/blizzard-api.json with the Battle.net secret, the media cache, talent plans) can't slip into a release.
+        A final check opens each zip and fails the build if anything outside the allow-list got in.
+  Usage: powershell -ExecutionPolicy Bypass -File tools\build-release.ps1
+#>
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+
+$root = Split-Path -Parent $PSScriptRoot
+$addonDir = Join-Path $root 'addon\AttGlobalSummary'
+$dist = Join-Path $root 'dist'
+New-Item -ItemType Directory -Force $dist | Out-Null
+
+# WHAT: Version comes from the TOC's "## Version:" line. WHY: One place to bump; the zip names and in-game value agree.
+$tocPath = Join-Path $addonDir 'AttGlobalSummary.toc'
+$verLine = Select-String -Path $tocPath -Pattern '^## Version:\s*(\S+)' | Select-Object -First 1
+if (-not $verLine) { throw 'No "## Version:" line in the TOC.' }
+$version = $verLine.Matches[0].Groups[1].Value
+
+# WHAT: Writes a zip from a list of @{ Src = <disk path>; Dst = <path inside the zip> }.
+# WHY:  Entry names use forward slashes (PowerShell 5.1's Compress-Archive writes backslashes, which some unzip tools
+#       and the CurseForge app mishandle).
+function New-Zip([string]$zipPath, $entries) {
+	if (Test-Path $zipPath) { Remove-Item -Force $zipPath }
+	$zip = [System.IO.Compression.ZipFile]::Open($zipPath, 'Create')
+	try {
+		foreach ($e in $entries) {
+			if (-not (Test-Path $e.Src -PathType Leaf)) { throw "Missing file for release: $($e.Src)" }
+			[System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $e.Src, ($e.Dst -replace '\\', '/'), 'Optimal') | Out-Null
+		}
+	} finally { $zip.Dispose() }
+}
+
+# WHAT: Fails if a zip holds any entry not matching the allowed patterns, or any known-private file name.
+# WHY:  Last line of defence against shipping the Battle.net secret or personal data.
+function Assert-ZipClean([string]$zipPath, [string[]]$allowed) {
+	$zip = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+	try {
+		foreach ($entry in $zip.Entries) {
+			$n = $entry.FullName
+			if ($n -match '(^|/)(blizzard-api|media-cache|talent-plans|settings)\.json$|\.tmp$|(^|/)__pycache__/|/web/icons/') {
+				throw "Private file in $zipPath : $n"
+			}
+			if (-not ($allowed | Where-Object { $n -like $_ })) { throw "Unexpected file in $zipPath : $n" }
+		}
+	} finally { $zip.Dispose() }
+}
+
+# ---- Addon zip: the AttGlobalSummary folder exactly as it goes into Interface\AddOns ----
+$addonFiles = @('AttGlobalSummary.toc', 'AttGlobalSummary.lua', 'media\icon.tga')
+$addonZip = Join-Path $dist "AttGlobalSummary-$version.zip"
+# WHAT: The project LICENSE goes inside the addon folder too. WHY: MIT asks for the notice to travel with every copy.
+$addonEntries = @($addonFiles | ForEach-Object { @{ Src = (Join-Path $addonDir $_); Dst = "AttGlobalSummary/$_" } }) +
+	@(@{ Src = (Join-Path $root 'LICENSE'); Dst = 'AttGlobalSummary/LICENSE' })
+New-Zip $addonZip $addonEntries
+Assert-ZipClean $addonZip @('AttGlobalSummary/AttGlobalSummary.toc', 'AttGlobalSummary/AttGlobalSummary.lua', 'AttGlobalSummary/media/icon.tga', 'AttGlobalSummary/LICENSE')
+
+# ---- Dashboard zip: web/ (code, talent data), launcher, example configs, docs ----
+$webDir = Join-Path $root 'web'
+# WHAT: Every file under web/ except Python's bytecode cache and the local icon copies (web/icons).
+# WHY:  The page loads icons from Wowhead's server; the release doesn't redistribute Blizzard's icon art.
+$webFiles = Get-ChildItem $webDir -Recurse -File | Where-Object { $_.FullName -notmatch '\\__pycache__\\' -and $_.FullName -notmatch '\\web\\icons\\' } |
+	ForEach-Object { $_.FullName.Substring($root.Length + 1) }
+$dashFiles = @($webFiles) + @('Start Dashboard.cmd', 'README.md', 'data\blizzard-api.example.json', 'data\settings.example.json')
+if (Test-Path (Join-Path $root 'LICENSE')) { $dashFiles += 'LICENSE' }
+$dashZip = Join-Path $dist "AttGlobalSummary-Dashboard-$version.zip"
+New-Zip $dashZip ($dashFiles | ForEach-Object { @{ Src = (Join-Path $root $_); Dst = "AttGlobalSummary-Dashboard/$_" } })
+Assert-ZipClean $dashZip @('AttGlobalSummary-Dashboard/web/*', 'AttGlobalSummary-Dashboard/Start Dashboard.cmd',
+	'AttGlobalSummary-Dashboard/README.md', 'AttGlobalSummary-Dashboard/LICENSE', 'AttGlobalSummary-Dashboard/data/*.example.json')
+
+Write-Host "Version $version"
+Write-Host "Addon:     $addonZip"
+Write-Host "Dashboard: $dashZip"

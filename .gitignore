@@ -1,0 +1,19 @@
+# Battle.net API credentials for character renders (web/serve.py) — a secret, never commit.
+data/blizzard-api.json
+# Cached API answers (regenerated automatically).
+data/media-cache.json
+data/*.tmp
+
+# Release zips (rebuilt by tools/build-release.ps1).
+dist/
+# Local WoW-folder override for the dashboard helper (machine-specific).
+data/settings.json
+
+# Personal data and working notes: kept locally, never published (public GitHub repo).
+data/talent-plans.json
+.claude/
+docs/incidents/
+# Local icon copies: the dashboard loads icons from Wowhead's server; Blizzard art isn't redistributed.
+web/icons/
+# Python bytecode cache.
+__pycache__/

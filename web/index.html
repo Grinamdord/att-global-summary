@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<!--
+	index.html — ATT Global Summary dashboard.
+	WHAT: Static shell; app.js renders everything into #toolbar and #content.
+	WHY:  Zero-build: open this file in Chrome or Edge (they support reading local files via the File System Access API).
+-->
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>ATT Global Summary</title>
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<!-- WHAT: Browser-tab icon: the addon's own icon (copied from art/icon.svg by tools/build-art.ps1). -->
+	<link rel="icon" type="image/svg+xml" href="icon.svg">
+	<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+	<!-- WHAT: Sticky top bar (tabs, file controls, view switches). -->
+	<div class="toolbar" id="toolbar"></div>
+	<!-- WHAT: Matrix or instructions for the active tab. -->
+	<div id="content"></div>
+	<!-- WHAT: Floating character hover card. -->
+	<div class="card" id="card"></div>
+	<!-- WHAT: Fallback file input for browsers without the File System Access API (e.g. Firefox).
+	     WHY:  Still lets the dashboard work there, though the file must be picked again on each visit. -->
+	<input type="file" id="fallback-input" accept=".lua" hidden>
+
+	<!-- WHAT: Load order matters: parser and model define globals used by app.js. -->
+	<script src="lua-parse.js"></script>
+	<script src="model.js"></script>
+	<!-- WHAT: Progress-over-time chart (History view). -->
+	<script src="history.js"></script>
+	<!-- WHAT: Talents view: Forever trees (talentsforever.com, CC BY 4.0), draft builds, rules, view. -->
+	<script src="talents/forever-trees.js"></script>
+	<script src="talents/forever-builds.js"></script>
+	<script src="talents.js"></script>
+	<script src="talents-view.js"></script>
+	<script src="app.js"></script>
+</body>
+</html>

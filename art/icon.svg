@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!--
+    WHAT: ATT Global Summary's own icon: a completion ring around three rising bars, on a dark rounded tile.
+    WHY:  The addon needs its own identity for CurseForge and the in-game AddOns list, instead of borrowing
+          AllTheThings' logo. Ring = "overall completion", bars = "per-character progress". Few, bold shapes so it still
+          reads at 16-32px. Source of truth for tools/build-art.ps1, which renders the in-game TGA and the CurseForge PNG.
+  -->
+  <defs>
+    <!-- WHAT: Tile background gradient. WHY: Slight depth so the icon doesn't look flat next to Blizzard's icons. -->
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#26324a"/>
+      <stop offset="1" stop-color="#121826"/>
+    </linearGradient>
+    <!-- WHAT: Ring gradient gold → green. WHY: Reads as "progress towards done" (the dashboard's heat colours end green). -->
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f2cf6b"/>
+      <stop offset="1" stop-color="#5bd36a"/>
+    </linearGradient>
+  </defs>
+
+  <!-- WHAT: Rounded tile with a thin gold rim. -->
+  <rect x="8" y="8" width="240" height="240" rx="44" fill="url(#bg)" stroke="#e8c766" stroke-width="8"/>
+
+  <!-- WHAT: Ring track, then the ~75% completion arc starting at 12 o'clock (r=86 → circumference ≈ 540). -->
+  <circle cx="128" cy="128" r="86" fill="none" stroke="#33405a" stroke-width="20"/>
+  <circle cx="128" cy="128" r="86" fill="none" stroke="url(#ring)" stroke-width="20" stroke-linecap="round"
+          stroke-dasharray="405 540" transform="rotate(-90 128 128)"/>
+
+  <!-- WHAT: Three rising bars on a baseline (blue, gold, green), rounded tops. -->
+  <rect x="86"  y="122" width="22" height="50" rx="6" fill="#4f8fe6"/>
+  <rect x="117" y="100" width="22" height="72" rx="6" fill="#e8c766"/>
+  <rect x="148" y="78"  width="22" height="94" rx="6" fill="#5bd36a"/>
+  <rect x="80" y="170" width="96" height="8" rx="4" fill="#dfe6f2"/>
+</svg>
