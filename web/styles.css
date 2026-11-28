@@ -441,3 +441,13 @@ table.matrix { border-collapse: separate; border-spacing: 0; }
 .cr-ok { color: #7fdc8a; font-weight: 600; font-size: 12px; margin-left: 4px; }
 .cr-warn { color: #ffcc55; background: #2a2618; border-radius: 4px; padding: 6px 8px; font-size: 12px; }
 .cr-missing h4 { color: #ff8a80; }
+/* Crafting view: "Upgrades for your alts" (crafting-view.js upgradesHtml). */
+.cr-list > h3 { margin: 4px 0 8px; font-size: 15px; }
+.cr-list > h3:not(:first-child) { margin-top: 18px; }
+.cr-up { cursor: default; grid-template-columns: 76px minmax(160px, 1fr) minmax(0, 1.3fr); }
+.cr-up.cr-no { grid-template-columns: minmax(160px, 1fr) minmax(0, 1.3fr); padding-left: 24px; opacity: .8; }
+.cr-tick { background: var(--header); color: var(--text); border: 1px solid var(--line); border-radius: 3px; padding: 2px 6px; font: inherit; font-size: 12px; cursor: pointer; }
+.cr-up.on .cr-tick { background: #1f4a2c; border-color: #3c7a4c; }
+.cr-slot { color: var(--muted); font-size: 11px; display: inline-block; min-width: 62px; }
+.cr-more > summary { cursor: pointer; padding: 4px 12px 6px; }
+.cr-alt .cr-warn { margin: 0 12px 6px; }

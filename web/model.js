@@ -581,7 +581,7 @@
 			// WHY:  It covers ignored characters too (the bank alt holds the materials), unlike `chars`.
 			crafting: {
 				crafters: data.crafters || {}, inventory: data.inventory || {}, itemNames: data.itemNames || {},
-				characters: data.characters || {}, ignored: data.ignored || {},
+				characters: data.characters || {}, ignored: data.ignored || {}, upgrades: data.upgrades || {},
 			},
 		};
 	}

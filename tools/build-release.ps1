@@ -52,7 +52,7 @@ function Assert-ZipClean([string]$zipPath, [string[]]$allowed) {
 }
 
 # ---- Addon zip: the AttGlobalSummary folder exactly as it goes into Interface\AddOns ----
-$addonFiles = @('AttGlobalSummary.toc', 'AttGlobalSummary.lua', 'Inventory.lua', 'Crafting.lua', 'media\icon.tga')
+$addonFiles = @('AttGlobalSummary.toc', 'AttGlobalSummary.lua', 'Inventory.lua', 'Crafting.lua', 'Upgrades.lua', 'media\icon.tga')
 # WHAT: Every code file the TOC loads must be in the list above.
 # WHY:  A file the TOC names but the zip lacks makes the released addon fail to load it (Crafting.lua nearly shipped
 #       that way); this catches the next new file automatically.
@@ -63,7 +63,7 @@ $addonZip = Join-Path $dist "AttGlobalSummary-$version.zip"
 $addonEntries = @($addonFiles | ForEach-Object { @{ Src = (Join-Path $addonDir $_); Dst = "AttGlobalSummary/$_" } }) +
 	@(@{ Src = (Join-Path $root 'LICENSE'); Dst = 'AttGlobalSummary/LICENSE' })
 New-Zip $addonZip $addonEntries
-Assert-ZipClean $addonZip @('AttGlobalSummary/AttGlobalSummary.toc', 'AttGlobalSummary/AttGlobalSummary.lua', 'AttGlobalSummary/Inventory.lua', 'AttGlobalSummary/Crafting.lua', 'AttGlobalSummary/media/icon.tga', 'AttGlobalSummary/LICENSE')
+Assert-ZipClean $addonZip @('AttGlobalSummary/AttGlobalSummary.toc', 'AttGlobalSummary/AttGlobalSummary.lua', 'AttGlobalSummary/Inventory.lua', 'AttGlobalSummary/Crafting.lua', 'AttGlobalSummary/Upgrades.lua', 'AttGlobalSummary/media/icon.tga', 'AttGlobalSummary/LICENSE')
 
 # ---- Dashboard zip: web/ (code, talent data), launcher, example configs, docs ----
 $webDir = Join-Path $root 'web'

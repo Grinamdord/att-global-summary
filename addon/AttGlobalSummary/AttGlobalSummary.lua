@@ -141,6 +141,9 @@ local function InitDB()
 	-- WHY:  The crafting tooltip and the dashboard's mail list need to know who holds which materials.
 	db.inventory = db.inventory or {}
 	db.itemNames = db.itemNames or {}
+	-- WHAT: GearQuest's crafted-gear upgrades per character (see Upgrades.lua).
+	-- WHY:  Feeds the dashboard's "Upgrades for alts" list; kept outside `characters` for the same reason as crafters.
+	db.upgrades = db.upgrades or {}
 	return db
 end
 
@@ -1675,6 +1678,8 @@ SlashCmdList.ATTGLOBALSUMMARY = function(msg)
 		if db.crafters[key] then db.crafters[key] = nil; Print("Forgot " .. key .. "'s recipes.") end
 		-- WHAT: And its bag/bank counts. WHY: A deleted character's materials must not appear in mail lists.
 		if db.inventory[key] then db.inventory[key] = nil; Print("Forgot " .. key .. "'s bags and bank.") end
+		-- WHAT: And its saved upgrade list. WHY: A deleted character mustn't keep asking for crafts on the dashboard.
+		if db.upgrades[key] then db.upgrades[key] = nil; Print("Forgot " .. key .. "'s upgrade list.") end
 
 	elseif cmd == "crafters" then
 		-- WHAT: List every saved crafter, profession, skill and recipe count (Crafting.lua).

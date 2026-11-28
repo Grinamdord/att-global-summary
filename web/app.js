@@ -154,7 +154,7 @@
 				t.lastModified = null;
 				return;
 			}
-			const merged = { characters: {}, meta: null, ignored: {}, attRanks: {}, history: {}, awLogs: {}, crafters: {}, inventory: {}, itemNames: {} };
+			const merged = { characters: {}, meta: null, ignored: {}, attRanks: {}, history: {}, awLogs: {}, crafters: {}, inventory: {}, itemNames: {}, upgrades: {} };
 			for (const f of files) {
 				// WHAT: Profession skill levels from ATT's own saved data, keyed by lower-case character name.
 				// WHY:  ATT stores them for every character, so levels show without logging into each one.
@@ -198,6 +198,10 @@
 					if ((inv.bankAt || 0) >= (into.bankAt || 0) && inv.bank) { into.bank = inv.bank; into.bankAt = inv.bankAt; }
 				}
 				Object.assign(merged.itemNames, sv.itemNames || {});
+				// WHAT: GearQuest upgrade lists (Upgrades.lua): the newest check of each character wins.
+				for (const [key, up] of Object.entries(sv.upgrades || {})) {
+					if (!merged.upgrades[key] || (up.scanned || 0) > (merged.upgrades[key].scanned || 0)) merged.upgrades[key] = up;
+				}
 				// WHAT: Merge progress history per character, de-duplicated by save time (ts).
 				// WHY:  A character copied between accounts would otherwise show every point twice.
 				for (const [key, list] of Object.entries(sv.history || {})) {
