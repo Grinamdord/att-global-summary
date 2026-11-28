@@ -82,20 +82,84 @@
 	// WHAT: Totals the ticked crafts: per crafter, the crafts and the materials they need.
 	// WHY:  Shared by both mail plans below. A pick whose recipe is no longer known (crafter rescanned, forgotten) or
 	//       whose quantity isn't a positive number is skipped.
-	function collectNeeds(c, qtyMap, forMap) {
+	// WHAT: `extra` holds the material crafts plan() adds by itself ({ pk: { qty, for: [crafterKey] } }); they're listed
+	//       first in each crafter's crafts (they must be made before the crafts that use them) and flagged `auto`.
+	function collectNeeds(c, qtyMap, forMap, extra) {
 		const needs = {}, crafts = {};
-		for (const [pk, q] of Object.entries(qtyMap || {})) {
-			const qty = Math.floor(Number(q) || 0);
-			if (qty <= 0) continue;
+		const addPick = (pk, qty, forList, auto) => {
 			const [key, rid] = splitPick(pk);
 			const found = findRecipe(c, key, rid);
-			if (!found) continue;
-			(crafts[key] = crafts[key] || []).push({ name: found.recipe.name || itemName(c, found.recipe.item), qty, prof: found.prof,
-				item: found.recipe.item, forAlts: ((forMap || {})[pk] || []).filter(k => k !== key) });
+			if (!found) return;
+			const list = crafts[key] = crafts[key] || [];
+			const entry = { name: found.recipe.name || itemName(c, found.recipe.item), qty, prof: found.prof,
+				item: found.recipe.item, forAlts: (forList || []).filter(k => k !== key), auto: !!auto };
+			if (auto) list.unshift(entry); else list.push(entry);
 			needs[key] = needs[key] || {};
 			for (const m of found.recipe.mats || []) add(needs[key], m[0], (Number(m[1]) || 0) * qty);
+		};
+		for (const [pk, q] of Object.entries(qtyMap || {})) {
+			const qty = Math.floor(Number(q) || 0);
+			if (qty > 0) addPick(pk, qty, (forMap || {})[pk], false);
 		}
-		return { needs, crafts, keys: Object.keys(needs).sort((a, b) => who(c, a).name.localeCompare(who(c, b).name)) };
+		for (const [pk, x] of Object.entries(extra || {})) addPick(pk, x.qty, x.for, true);
+		// WHAT: Crafters who make materials for other crafters come first. WHY: Their crafts and mails must happen first.
+		const feeds = k => Object.keys(extra || {}).some(pk => splitPick(pk)[0] === k && extra[pk].for.some(f => f !== k));
+		return { needs, crafts, keys: Object.keys(needs).sort((a, b) => (feeds(b) - feeds(a)) || who(c, a).name.localeCompare(who(c, b).name)) };
+	}
+
+	// WHAT: A copy of the crafting data with `produced` ({ key: { id: n } }) added to those characters' bags.
+	// WHY:  Material crafts make items that don't exist yet; counting them as the maker's stock lets the normal mail
+	//       plan route them (the maker keeps them, or mails them to the crafter who needs them).
+	function withProduced(c, produced) {
+		if (!Object.keys(produced).length) return c;
+		const inventory = Object.assign({}, c.inventory || {});
+		for (const [key, items] of Object.entries(produced)) {
+			const r = inventory[key] || { name: who(c, key).name };
+			const bags = Object.assign({}, r.bags || {});
+			for (const [id, n] of Object.entries(items)) bags[id] = (Number(bags[id]) || 0) + n;
+			inventory[key] = Object.assign({}, r, { bags });
+		}
+		return Object.assign({}, c, { inventory });
+	}
+
+	// WHAT: The crafter to make a missing material: the crafter that needs it if it knows a recipe, else the best-skilled
+	//       saved crafter that does. Recipes that use the material itself are skipped (no loops).
+	function materialMaker(c, id, forKey) {
+		const ok = makersOf(c, id).filter(m => {
+			const f = findRecipe(c, m.key, m.rid);
+			return f && !(f.recipe.mats || []).some(x => String(x[0]) === String(id));
+		});
+		return ok.find(m => m.key === forKey) || ok[0] || null;
+	}
+
+	// WHAT: Mail plan, then material crafts for whatever is still missing, re-planned until nothing more can be made.
+	// WHY:  User request: a missing Bolt of Linen Cloth isn't missing when a crafter can make it from Linen Cloth in
+	//       someone's bags. Up to 4 rounds covers chains like ore → bar → part. opts.noConvert turns it off (tests).
+	function plan(c, qtyMap, sourceKey, opts) {
+		const o = opts || {};
+		const extra = {}, produced = {};
+		let res = null;
+		for (let round = 0; round < 4; round++) {
+			res = basePlan(withProduced(c, produced), qtyMap, sourceKey, Object.assign({}, o, { extra }));
+			if (o.noConvert || !res.missing.length) break;
+			let added = false;
+			for (const m of res.missing) {
+				const maker = materialMaker(c, m.id, m.for);
+				if (!maker) continue;
+				const r = findRecipe(c, maker.key, maker.rid).recipe;
+				const times = Math.ceil(m.n / (Number(r.qty) || 1));
+				const pk = pickKey(maker.key, maker.rid);
+				const x = extra[pk] = extra[pk] || { qty: 0, for: [] };
+				x.qty += times;
+				if (!x.for.includes(m.for)) x.for.push(m.for);
+				add(produced[maker.key] = produced[maker.key] || {}, m.id, times * (Number(r.qty) || 1));
+				added = true;
+			}
+			if (!added) break;
+		}
+		// WHAT: Mark mail lines for items the sender makes first. WHY: The list must say "make them first".
+		for (const e of res.crafters) for (const s of e.send) if (s.from && ((produced[s.from] || {})[s.id] || 0) > 0) s.made = true;
+		return res;
 	}
 
 	// WHAT: The mail plan for the ticked crafts. Same result shape in both modes:
@@ -110,10 +174,10 @@
 	//            characters hold the materials — routing through the bank alt doubles the mails for anything it lacks.
 	//   gather — everything goes through the source: others send it what it lacks first, it forwards to each crafter.
 	//            WHY: The original design ("the mail list would have to go to the bank alternate"); kept as an option.
-	function plan(c, qtyMap, sourceKey, opts) {
+	function basePlan(c, qtyMap, sourceKey, opts) {
 		const o = opts || {};
-		if (o.mode === 'gather' && sourceKey) return gatherPlan(c, qtyMap, sourceKey, o.forAlts);
-		const { needs, crafts, keys } = collectNeeds(c, qtyMap, o.forAlts);
+		if (o.mode === 'gather' && sourceKey) return gatherPlan(c, qtyMap, sourceKey, o.forAlts, o.extra);
+		const { needs, crafts, keys } = collectNeeds(c, qtyMap, o.forAlts, o.extra);
 		const used = {};   // holder key -> { id: n } already promised to some crafter
 		const free = (k, id) => Math.max(0, held(c, k, id) - ((needs[k] || {})[id] || 0) - ((used[k] || {})[id] || 0));
 		const holders = allKeys(c).sort((a, b) => (a === sourceKey ? -1 : b === sourceKey ? 1 : who(c, a).name.localeCompare(who(c, b).name)));
@@ -195,8 +259,8 @@
 	// HOW: Each crafter first uses what it holds. The source covers the rest from what it doesn't need for its own
 	//      ticked crafts. Other characters then cover what the source lacks from their spare stock (beyond their own
 	//      ticked crafts); that goes to the source first, which forwards it. Whatever is left is missing.
-	function gatherPlan(c, qtyMap, sourceKey, forMap) {
-		const { needs, crafts, keys } = collectNeeds(c, qtyMap, forMap);
+	function gatherPlan(c, qtyMap, sourceKey, forMap, extra) {
+		const { needs, crafts, keys } = collectNeeds(c, qtyMap, forMap, extra);
 		const spare = (key, id) => Math.max(0, held(c, key, id) - ((needs[key] || {})[id] || 0));
 		const sourcePool = {};
 		const poolOf = id => (sourcePool[id] != null ? sourcePool[id] : (sourcePool[id] = sourceKey ? spare(sourceKey, id) : 0));
@@ -372,7 +436,8 @@
 	const nameHtml = w => `<span class="cr-who"${w.color ? ` style="color:${esc(w.color)}"` : ''}>${esc(w.name)}</span>`;
 	const itemsHtml = (c, list) => list.map(x => `<li><b>${esc(x.n)}</b> × ${esc(itemName(c, x.id))}` +
 		(x.viaOthers ? ` <span class="cr-note">(${esc(x.viaOthers)} arrive from other characters first)</span>` : '') +
-		(x.from ? ` <span class="cr-note">from ${nameHtml(who(c, x.from))}</span>` : '') + `</li>`).join('');
+		(x.from ? ` <span class="cr-note">from ${nameHtml(who(c, x.from))}</span>` : '') +
+		(x.made ? ` <span class="cr-note">(make them first)</span>` : '') + `</li>`).join('');
 	const ago = ts => {
 		if (!ts) return 'never';
 		const h = (Date.now() / 1000 - ts) / 3600;
@@ -467,6 +532,7 @@
 
 	// WHAT: "Then craft" lines for a crafter: what to make, and which alt each made item is mailed to.
 	const craftsHtml = (c, e) => e.crafts.map(x => `${esc(x.qty)} × ${esc(x.name)}` +
+		(x.auto ? ` <span class="cr-note">(material, make first)</span>` : '') +
 		(x.forAlts.length ? ` <span class="cr-note">→ mail to ${x.forAlts.map(k => nameHtml(who(c, k))).join(', ')}</span>` : '')).join('<br>');
 
 	// WHAT: Fewest-mails list, grouped by sender. WHY: The user logs in to each sender once and sends all its mail.
@@ -480,7 +546,7 @@
 		for (const from of senders) {
 			out += `<div class="cr-block"><h4>On ${nameHtml(who(c, from))}, mail</h4>` +
 				Object.entries(bySender[from]).map(([to, items]) => `<div class="cr-from">to ${nameHtml(who(c, to))}` +
-					`<ul>${itemsHtml(c, items.map(s => ({ id: s.id, n: s.n })))}</ul></div>`).join('') + `</div>`;
+					`<ul>${itemsHtml(c, items.map(s => ({ id: s.id, n: s.n, made: s.made })))}</ul></div>`).join('') + `</div>`;
 		}
 		for (const e of result.crafters) {
 			out += `<div class="cr-block"><h4>Then on ${nameHtml(who(c, e.key))}, craft` +
