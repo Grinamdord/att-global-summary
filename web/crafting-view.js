@@ -19,11 +19,53 @@
 	// Pure helpers (also used by the Node tests)
 	// ---------------------------------------------------------------------------------------------
 
-	// WHAT: How many of an item a character holds, bags + bank. WHY: Either place counts as "has it".
+	// WHAT: A Lua list as a JS array. WHY: The SavedVariables parser gives an array or a {1:…, 2:…} object.
+	const asList = x => Array.isArray(x) ? x : (x && typeof x === 'object' ? Object.values(x) : []);
+
+	// WHAT: How many of an item waits in a character's mailbox: as last read there, plus what the user's other
+	//       characters mailed it after that read (Inventory.lua: mail / mailAt / incoming).
+	// WHY:  User request: once the materials are mailed, stop asking for them. Records older than the last mailbox read
+	//       are already in that read (or collected), so they're skipped.
+	function inMail(c, key, id) {
+		const r = (c.inventory || {})[key];
+		if (!r) return 0;
+		let n = Number((r.mail || {})[id]) || 0;
+		for (const m of asList(r.incoming)) if (m && (m.at || 0) > (r.mailAt || 0)) n += Number((m.items || {})[id]) || 0;
+		return n;
+	}
+
+	// WHAT: How many of an item a character holds: bags + bank + mailbox. WHY: Any of these counts as "has it";
+	//       mailed items only need collecting (the list says so, see mailToCollect).
 	function held(c, key, id) {
 		const r = (c.inventory || {})[key];
 		if (!r) return 0;
-		return (Number((r.bags || {})[id]) || 0) + (Number((r.bank || {})[id]) || 0);
+		return (Number((r.bags || {})[id]) || 0) + (Number((r.bank || {})[id]) || 0) + inMail(c, key, id);
+	}
+
+	// WHAT: Per character in the plan, the mailed items it uses (as a crafter or a sender): [{ key, items: [{id, n}] }].
+	// WHY:  Items sitting in a mailbox can't be crafted with or forwarded until they're taken out, so the list starts
+	//       with "collect the mail on X first".
+	// NOTE: In gather mode the source's lines have no `from` (it sends them), so they count as the source's.
+	function mailToCollect(c, result, sourceKey) {
+		const use = {};   // key -> { id: n } used from stock
+		for (const e of result.crafters) {
+			for (const [id, n] of Object.entries(e.needs || {})) add(use[e.key] = use[e.key] || {}, id, n);
+			for (const s of e.send) {
+				// WHAT: The part arriving from others first is counted on those senders (toSource below), not the source.
+				const from = s.from || sourceKey, n = s.n - (Number(s.viaOthers) || 0);
+				if (from && n > 0) add(use[from] = use[from] || {}, s.id, n);
+			}
+		}
+		for (const t of result.toSource || []) for (const x of t.items) add(use[t.key] = use[t.key] || {}, x.id, x.n);
+		// WHAT: Only the part bags + bank can't cover comes from the mailbox. WHY: Don't send the user to the mailbox for
+		//       something already in the bags.
+		const out = [];
+		for (const [key, items] of Object.entries(use)) {
+			const list = Object.entries(items).map(([id, n]) => ({ id,
+				n: Math.min(inMail(c, key, id), Math.max(0, n - (held(c, key, id) - inMail(c, key, id)))) })).filter(x => x.n > 0);
+			if (list.length) out.push({ key, items: list });
+		}
+		return out.sort((a, b) => who(c, a.key).name.localeCompare(who(c, b.key).name));
 	}
 
 	// WHAT: Every character key the data knows about (dashboard, crafters, inventory, ignored).
@@ -234,7 +276,7 @@
 			}
 			for (const [id, n] of Object.entries(lack)) out.missing.push({ id, n, for: ck });
 			out.mails += senders.length;
-			out.crafters.push({ key: ck, crafts: crafts[ck], send, senders });
+			out.crafters.push({ key: ck, crafts: crafts[ck], send, senders, needs: needs[ck] });
 		}
 		return finish(out);
 	}
@@ -277,7 +319,7 @@
 				}
 				if (lack > 0) add(short[key] = short[key] || {}, id, lack);
 			}
-			out.crafters.push({ key, crafts: crafts[key], send });
+			out.crafters.push({ key, crafts: crafts[key], send, needs: needs[key] });
 		}
 		// WHAT: Other characters' spare stock covers the shortfall, sent to the source first (or straight to the crafter
 		//       when no source is chosen).
@@ -638,12 +680,18 @@
 		}
 		if (source && (c.inventory || {})[source]) {
 			const inv = c.inventory[source];
-			out += `<p class="cr-sub">${nameHtml(who(c, source))}: bags counted ${esc(ago(inv.bagsAt))}, bank ${esc(ago(inv.bankAt))}.</p>`;
+			out += `<p class="cr-sub">${nameHtml(who(c, source))}: bags counted ${esc(ago(inv.bagsAt))}, bank ${esc(ago(inv.bankAt))}, ` +
+				`mailbox ${esc(ago(inv.mailAt))}.</p>`;
 		}
 		if (!result.crafters.length) {
 			out += `<p class="cr-sub">Tick crafts on the left (set how many) to build the list.</p>`;
 		} else {
 			out += `<p class="cr-sub"><b>${result.mails}</b> mail${result.mails === 1 ? '' : 's'} in all.</p>`;
+		}
+		// WHAT: Mailed items already count as the recipient's; first say where to take them out of the mailbox.
+		for (const m of mailToCollect(c, result, gather ? source : null)) {
+			out += `<div class="cr-block"><h4>First, on ${nameHtml(who(c, m.key))}, take from the mailbox</h4>` +
+				`<ul>${itemsHtml(c, m.items)}</ul></div>`;
 		}
 		if (!gather) {
 			out += fewestHtml(c, result);
@@ -842,7 +890,7 @@
 		return false;
 	}
 
-	const api = { init, html, afterRender, handleChange, handleInput, handleClick, plan, held, defaultSource, uncounted, itemName,
+	const api = { init, html, afterRender, handleChange, handleInput, handleClick, plan, held, inMail, mailToCollect, defaultSource, uncounted, itemName,
 		altUpgrades, whyNot, makersOf, toggleUpgrade, kindsFor, bestOfKind, effectivePicks, _picks: () => picks };
 	if (typeof module !== 'undefined' && module.exports) module.exports = api;
 	else root.AttCraftView = api;

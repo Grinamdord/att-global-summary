@@ -196,6 +196,16 @@
 					const into = merged.inventory[key] = merged.inventory[key] || { name: inv.name, classColor: inv.classColor };
 					if ((inv.bagsAt || 0) >= (into.bagsAt || 0) && inv.bags) { into.bags = inv.bags; into.bagsAt = inv.bagsAt; }
 					if ((inv.bankAt || 0) >= (into.bankAt || 0) && inv.bank) { into.bank = inv.bank; into.bankAt = inv.bankAt; }
+					// WHAT: Mailbox: the newest read wins; sent-mail records from every file are kept (each file's
+					//       sender wrote its own), once each. WHY: crafting-view.js drops those older than the read.
+					if ((inv.mailAt || 0) >= (into.mailAt || 0) && inv.mail) { into.mail = inv.mail; into.mailAt = inv.mailAt; }
+					const inc = Array.isArray(inv.incoming) ? inv.incoming : Object.values(inv.incoming || {});
+					if (inc.length) {
+						// WHAT: Skip only records an earlier file already gave. WHY: Two mails within one second in the
+						//       same file are both real.
+						const seen = new Set((into.incoming || []).map(x => x.from + '|' + x.at));
+						into.incoming = (into.incoming || []).concat(inc.filter(m => m && !seen.has(m.from + '|' + m.at)));
+					}
 				}
 				Object.assign(merged.itemNames, sv.itemNames || {});
 				// WHAT: GearQuest upgrade lists (Upgrades.lua): the newest check of each character wins.
