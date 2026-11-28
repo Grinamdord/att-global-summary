@@ -353,20 +353,147 @@
 		return `${u.prof} ${need}, none of your characters has it`;
 	}
 
-	// WHAT: Each alt's saved upgrades, split into ones a saved crafter can make now and the rest (with the reason).
+	// ---------------------------------------------------------------------------------------------
+	// Elixirs, potions and engineering items (by spec)
+	// ---------------------------------------------------------------------------------------------
+
+	// WHAT: Consumable kinds, recognised by the recipe's name, and the profession that makes them.
+	// WHY:  The game has no "this elixir gives strength" field; the names are consistent across ranks
+	//       (Minor / Lesser / Greater ...), so a name pattern picks every rank of a kind.
+	const KINDS = [
+		{ id: 'strength', label: 'Strength elixir', prof: 'Alchemy', re: /^Elixir of .*(Strength|Giant Growth|Giants)/i },
+		{ id: 'agility', label: 'Agility elixir', prof: 'Alchemy', re: /^Elixir of .*(Agility|Mongoose)/i },
+		{ id: 'mana', label: 'Intellect elixir', prof: 'Alchemy', re: /^Elixir of .*(Wisdom|Intellect|Sages)/i },
+		{ id: 'fire', label: 'Fire power elixir', prof: 'Alchemy', re: /^Elixir of .*Firepower/i },
+		{ id: 'shadow', label: 'Shadow power elixir', prof: 'Alchemy', re: /^Elixir of .*Shadow Power/i },
+		{ id: 'frost', label: 'Frost power elixir', prof: 'Alchemy', re: /^Elixir of .*Frost Power/i },
+		{ id: 'defense', label: 'Armor elixir', prof: 'Alchemy', re: /^Elixir of .*Defense/i },
+		{ id: 'fortitude', label: 'Stamina elixir', prof: 'Alchemy', re: /^Elixir of .*Fortitude/i },
+		{ id: 'scope', label: 'Scope', prof: 'Engineering', re: /Scope$/i },
+		{ id: 'healing', label: 'Healing potions', prof: 'Alchemy', re: /Healing Potion$/i },
+		{ id: 'manapot', label: 'Mana potions', prof: 'Alchemy', re: /Mana Potion$/i },
+		// WHAT: Everyone has First Aid and Cooking (user note), so bandages and food are offered to every character.
+		{ id: 'bandage', label: 'Bandages', prof: 'First Aid', re: /Bandage$/i },
+		// WHAT: Food = a Cooking result in the game's Food & Drink category (class 0, subclass 5). Recipes saved before
+		//       the addon stored categories fall back to "any Cooking item except a campfire".
+		{ id: 'food', label: 'Food', prof: 'Cooking', test: (r, prof) => prof === 'Cooking' &&
+			(r.cls != null ? Number(r.cls) === 0 && Number(r.sub) === 5 : !/Campfire/i.test(String(r.name || ''))) },
+	];
+	const kindMatches = (k, r, prof) => (k.test ? k.test(r, prof) : k.re.test(String(r.name || '')));
+	const KIND = Object.fromEntries(KINDS.map(k => [k.id, k]));
+
+	// WHAT: Which kinds each spec wants (GearQuest's spec IDs), and each class's default spec.
+	// WHY:  User request: elixirs follow the spec selected for the character (holy paladin → intellect, retribution →
+	//       strength). A character never checked by GearQuest uses GearQuest's default spec for its class.
+	const SPEC_KINDS = {
+		WARRIOR: { arms: ['strength', 'agility'], fury: ['strength', 'agility'], protection: ['defense', 'fortitude', 'strength'] },
+		PALADIN: { retribution: ['strength', 'agility'], holy: ['mana'], protection: ['defense', 'fortitude', 'strength'], shockadin: ['mana', 'strength'] },
+		HUNTER: { beast_mastery: ['agility', 'scope'], marksmanship: ['agility', 'scope'], survival: ['agility', 'scope'] },
+		ROGUE: { combat: ['agility'], assassination: ['agility'], subtlety: ['agility'] },
+		PRIEST: { shadow: ['shadow', 'mana'], discipline: ['mana'], holy: ['mana'] },
+		SHAMAN: { elemental: ['mana'], enhancement: ['strength', 'agility'], enhancement_tank: ['defense', 'fortitude', 'strength'], restoration: ['mana'] },
+		MAGE: { frost: ['frost', 'mana'], fire: ['fire', 'mana'], arcane: ['mana'], battlemage_frost: ['frost', 'mana'], battlemage_fire: ['fire', 'mana'], battlemage_arcane: ['mana'] },
+		WARLOCK: { affliction: ['shadow', 'mana'], demonology: ['shadow', 'mana'], destruction: ['shadow', 'fire', 'mana'] },
+		DRUID: { feral: ['agility', 'strength'], bear: ['defense', 'fortitude', 'agility'], balance: ['mana'], restoration: ['mana'] },
+	};
+	const DEFAULT_SPEC = { WARRIOR: 'arms', PALADIN: 'retribution', HUNTER: 'beast_mastery', ROGUE: 'combat', PRIEST: 'shadow',
+		SHAMAN: 'elemental', MAGE: 'frost', WARLOCK: 'affliction', DRUID: 'feral' };
+	const NO_MANA = { WARRIOR: true, ROGUE: true };
+	const specLabel = s => String(s || '').split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+
+	// WHAT: The kinds to offer one alt: its spec's elixirs (and scope), then healing potions, and mana potions for
+	//       classes that use mana. Unknown class → nothing (the panel says so).
+	function kindsFor(classFile, spec) {
+		const byClass = SPEC_KINDS[classFile];
+		if (!byClass) return [];
+		const list = (byClass[spec] || byClass[DEFAULT_SPEC[classFile]] || []).slice();
+		list.push('healing');
+		if (!NO_MANA[classFile]) list.push('manapot');
+		list.push('bandage', 'food');
+		return list;
+	}
+
+	// WHAT: The best recipe of a kind an alt can use: highest required level not above the alt's level, among recipes
+	//       the saved crafters know. Ties: the alt itself (it makes its own, nothing to mail), then best crafter skill.
+	//       A recipe whose level isn't saved yet counts as 1.
+	// WHAT: True when rank list `a` is higher than `b` at the first place they differ.
+	const beats = (a, b) => { const i = a.findIndex((v, j) => v !== b[j]); return i >= 0 && a[i] > b[i]; };
+	function bestOfKind(c, kindId, level, forKey) {
+		const k = KIND[kindId];
+		let best = null;
+		for (const [key, cr] of Object.entries(c.crafters || {})) {
+			for (const [prof, p] of Object.entries(cr.professions || {})) {
+				for (const [rid, r] of Object.entries(p.recipes || {})) {
+					if (!r.item || !kindMatches(k, r, prof)) continue;
+					const req = Number(r.req) || 1;
+					if (level && req > level) continue;
+					const skill = Number(p.skill) || 0, own = key === forKey ? 1 : 0, ilvl = Number(r.ilvl) || 0;
+					// WHAT: Rank by required level, then item level (bandages have no required level), then "makes its
+					//       own", then crafter skill.
+					const rank = [req, ilvl, own, skill];
+					if (!best || beats(rank, best.rank)) best = { key, prof, rid, recipe: r, req, skill, own, rank };
+				}
+			}
+		}
+		return best;
+	}
+
+	// WHAT: When no crafter knows a kind: who has the profession but hasn't had its window saved, else nobody.
+	function kindHint(c, kindId) {
+		const prof = KIND[kindId].prof;
+		if (Object.values(c.crafters || {}).some(cr => (cr.professions || {})[prof])) return `no ${prof} recipe for this yet`;
+		for (const [key, ch] of Object.entries(c.characters || {})) {
+			if (Object.values((ch && ch.professions) || {}).some(r => r && r.name === prof)) return `open ${prof} on ${who(c, key).name} once to save its recipes`;
+		}
+		return `none of your characters has ${prof}`;
+	}
+
+	// WHAT: The ticked crafts including the consumable amounts typed per alt (picks.alt[alt][kind] = how many).
+	// WHY:  Consumables are stored by kind, not recipe, so a better rank learned later (or the alt levelling) moves the
+	//       amount to the new best recipe automatically.
+	function effectivePicks(c, p) {
+		const qty = Object.assign({}, p.qty), forAlts = {};
+		for (const [pk, list] of Object.entries(p.forAlts || {})) forAlts[pk] = list.slice();
+		for (const [alt, kinds] of Object.entries(p.alt || {})) {
+			const level = altLevel(c, alt);
+			for (const [kindId, n] of Object.entries(kinds || {})) {
+				const want = Math.floor(Number(n) || 0);
+				if (want <= 0 || !KIND[kindId]) continue;
+				const best = bestOfKind(c, kindId, level, alt);
+				if (!best) continue;
+				const pk = pickKey(best.key, best.rid);
+				qty[pk] = (Number(qty[pk]) || 0) + Math.ceil(want / (Number(best.recipe.qty) || 1));
+				if (!(forAlts[pk] = forAlts[pk] || []).includes(alt)) forAlts[pk].push(alt);
+			}
+		}
+		return { qty, forAlts };
+	}
+	const altLevel = (c, key) => Number(((c.characters || {})[key] || {}).level) || Number(((c.upgrades || {})[key] || {}).level) || 0;
+
+	// WHAT: Each alt's saved upgrades, split into ones a saved crafter can make now and the rest (with the reason),
+	//       plus the consumable kinds its spec wants. Every non-ignored character gets a panel; one GearQuest hasn't
+	//       checked yet still gets consumables (by its class's default spec).
 	// WHY:  Ignored characters (the bank alt) aren't gearing up, so they're left out.
 	function altUpgrades(c) {
 		const ign = c.ignored || {};
-		return Object.entries(c.upgrades || {}).filter(([k]) => !ign[k]).map(([key, rec]) => {
+		const keys = [...new Set([...Object.keys(c.upgrades || {}), ...Object.keys(c.characters || {})])].filter(k => !ign[k]);
+		return keys.map(key => {
+			const rec = (c.upgrades || {})[key] || null;
+			const ch = (c.characters || {})[key] || {};
+			const classFile = (rec && rec.classFile) || ch.classFile;
+			const spec = (rec && rec.spec) || DEFAULT_SPEC[classFile] || null;
 			const can = [], cannot = [];
-			for (const u of rec.items || []) {
+			for (const u of (rec && rec.items) || []) {
 				// WHAT: Skip entries with no profession name (saved by addon versions before that filter existed).
 				if (!u || !u.prof) continue;
 				const makers = makersOf(c, u.item);
 				if (makers.length) can.push({ u, maker: makers[0] }); else cannot.push({ u, why: whyNot(c, u) });
 			}
-			const nowLevel = ((c.characters || {})[key] || {}).level;
-			return { key, rec, can, cannot, stale: nowLevel && rec.level && nowLevel > rec.level ? nowLevel : null };
+			const nowLevel = ch.level;
+			const level = altLevel(c, key);
+			const kinds = kindsFor(classFile, spec).map(id => ({ id, best: bestOfKind(c, id, level, key) }));
+			return { key, rec, can, cannot, spec, level, kinds,
+				stale: rec && nowLevel && rec.level && nowLevel > rec.level ? nowLevel : null };
 		}).sort((a, b) => who(c, a.key).name.localeCompare(who(c, b.key).name));
 	}
 
@@ -384,7 +511,8 @@
 	//         mode: "fewest" | "gather" }
 	// ---------------------------------------------------------------------------------------------
 
-	let picks = { source: null, qty: {}, forAlts: {}, mode: 'fewest' };
+	// NOTE: alt: { altKey: { kindId: n } } — elixirs / potions / scopes typed per alt (see effectivePicks).
+	let picks = { source: null, qty: {}, forAlts: {}, mode: 'fewest', alt: {} };
 	let useServer = false, saveError = null, rerender = () => {}, saveTimer = null;
 	let filter = '';
 	// WHAT: Fills in missing fields of saved picks. WHY: Files saved before forAlts/mode existed must still load.
@@ -393,6 +521,7 @@
 		qty: (d && d.qty) || {},
 		forAlts: (d && d.forAlts && typeof d.forAlts === 'object') ? d.forAlts : {},
 		mode: d && d.mode === 'gather' ? 'gather' : 'fewest',
+		alt: (d && d.alt && typeof d.alt === 'object') ? d.alt : {},
 	});
 
 	// WHAT: Loads saved picks (server file first, else browser storage) and remembers how to re-render.
@@ -454,14 +583,15 @@
 		}
 		const source = picks.source && allKeys(c).includes(picks.source) ? picks.source : defaultSource(c);
 		const gather = picks.mode === 'gather' && !!source;
-		const result = plan(c, picks.qty, source, { mode: gather ? 'gather' : 'fewest', forAlts: picks.forAlts });
+		const eff = effectivePicks(c, picks);
+		const result = plan(c, eff.qty, source, { mode: gather ? 'gather' : 'fewest', forAlts: eff.forAlts });
 		const collapsed = getCollapsed();
 
 		// WHAT: Toolbar: source picker, search, clear.
 		// WHY:  In fewest-mails mode the source is only a preference (it wins ties); gathering sends everything through it.
 		const options = allKeys(c).map(k => who(c, k)).sort((a, b) => a.name.localeCompare(b.name))
 			.map(w => `<option value="${esc(w.key)}"${w.key === source ? ' selected' : ''}>${esc(w.name)}</option>`).join('');
-		const ticked = Object.values(picks.qty).filter(n => Number(n) > 0).length;
+		const ticked = Object.values(eff.qty).filter(n => Number(n) > 0).length;
 		let out = `<div class="cr-wrap"><div class="cr-top">` +
 			`<label>${gather ? 'Materials come from' : 'Prefer materials from'} <select id="cr-source"><option value="">(nobody)</option>${options}</select></label>` +
 			(source ? `<label class="cr-sub"><input type="checkbox" id="cr-gather"${gather ? ' checked' : ''}> Gather everything at ${esc(who(c, source).name)} first</label>` : '') +
@@ -589,10 +719,14 @@
 		let out = `<h3>Upgrades for your alts</h3>`;
 		for (const a of alts) {
 			const w = who(c, a.key), id = 'alt:' + a.key;
+			const ordered = a.kinds.filter(k => Number(((picks.alt || {})[a.key] || {})[k.id]) > 0).length;
 			out += `<details class="cr-crafter cr-alt" data-crafter="${esc(id)}"${collapsed.has(id) ? '' : ' open'}><summary>${nameHtml(w)} ` +
-				`<span class="cr-sub">level ${esc(a.rec.level)} · ${a.can.length} craftable · checked ${esc(ago(a.rec.scanned))}</span></summary>`;
+				`<span class="cr-sub">level ${esc(a.level || '?')}${a.spec ? ' · ' + esc(specLabel(a.spec)) : ''} · ` +
+				(a.rec ? `${a.can.length} gear craftable · checked ${esc(ago(a.rec.scanned))}` : 'gear not checked yet') +
+				(ordered ? ` · ${ordered} consumable${ordered > 1 ? 's' : ''} ordered` : '') + `</span></summary>`;
 			if (a.stale) out += `<p class="cr-warn">Checked at level ${esc(a.rec.level)}; now ${esc(a.stale)}. Log in to it to refresh.</p>`;
-			if (!a.can.length) out += `<p class="cr-sub">Nothing your crafters can make yet.</p>`;
+			if (!a.rec) out += `<p class="cr-sub cr-pad">Log in to it (with GearQuest) to list crafted gear upgrades and use its chosen spec.</p>`;
+			else if (!a.can.length) out += `<p class="cr-sub cr-pad">No gear your crafters can make yet.</p>`;
 			for (const { u, maker } of a.can) {
 				const pk = pickKey(maker.key, maker.rid);
 				const on = ((picks.forAlts || {})[pk] || []).includes(a.key);
@@ -606,7 +740,28 @@
 					a.cannot.map(({ u, why }) => `<div class="cr-row cr-up cr-no"><span class="cr-rname"><span class="cr-slot">${esc(u.slot)}</span> ` +
 						`${esc(itemName(c, u.item))}</span><span class="cr-mats">${gainText(u)} · ${esc(why)}</span></div>`).join('') + `</details>`;
 			}
+			out += consumablesHtml(c, a);
 			out += `</details>`;
+		}
+		return out;
+	}
+
+	// WHAT: One alt's elixir / scope / potion rows: an amount box per kind its spec wants, the best item a crafter
+	//       can make for its level, or why there's none.
+	// WHY:  User request: potions as a field ("_5_ Potions"), elixirs by the character's selected spec.
+	function consumablesHtml(c, a) {
+		if (!a.kinds.length) return '';
+		const mine = (picks.alt || {})[a.key] || {};
+		let out = `<div class="cr-prof">Elixirs, potions, food and bandages</div>`;
+		for (const { id, best } of a.kinds) {
+			const k = KIND[id], n = Number(mine[id]) || 0;
+			const detail = best
+				? `${esc(best.recipe.name)}${best.recipe.req ? ` <span class="cr-note">(level ${esc(best.recipe.req)})</span>` : ''} · ` +
+					`${nameHtml(who(c, best.key))} (${esc(best.prof)})`
+				: esc(kindHint(c, id));
+			out += `<label class="cr-row cr-up cr-cons-row${n > 0 ? ' on' : ''}${best ? '' : ' cr-dim'}" data-find="${esc(k.label.toLowerCase())}">` +
+				(best ? `<input class="cr-qty cr-cons" type="number" min="0" max="999" value="${n}" data-alt="${esc(a.key)}" data-kind="${esc(id)}">` : '<span></span>') +
+				`<span class="cr-rname">${esc(k.label)}</span><span class="cr-mats">${detail}</span></label>`;
 		}
 		return out;
 	}
@@ -630,6 +785,16 @@
 	function handleChange(target) {
 		if (target.id === 'cr-source') { picks.source = target.value || null; save(); return true; }
 		if (target.id === 'cr-gather') { picks.mode = target.checked ? 'gather' : 'fewest'; save(); return true; }
+		// WHAT: An elixir / potion / scope amount typed for an alt (0 or empty removes it).
+		if (target.classList && target.classList.contains('cr-cons')) {
+			const alt = target.dataset.alt, kind = target.dataset.kind;
+			const n = Math.max(0, Math.min(999, Math.floor(Number(target.value) || 0)));
+			const kinds = picks.alt[alt] = picks.alt[alt] || {};
+			if (n > 0) kinds[kind] = n; else delete kinds[kind];
+			if (!Object.keys(kinds).length) delete picks.alt[alt];
+			save();
+			return true;
+		}
 		if (target.classList && target.classList.contains('cr-qty')) {
 			const pk = target.dataset.pick;
 			const n = Math.max(0, Math.min(999, Math.floor(Number(target.value) || 0)));
@@ -663,7 +828,7 @@
 		if (target.id === 'cr-filter') { filter = target.value; applyFilter(); }
 	}
 	function handleClick(target) {
-		if (target.id === 'cr-clear') { picks.qty = {}; picks.forAlts = {}; save(); return true; }
+		if (target.id === 'cr-clear') { picks.qty = {}; picks.forAlts = {}; picks.alt = {}; save(); return true; }
 		const tick = target.closest && target.closest('.cr-tick');
 		if (tick) { toggleUpgrade(tick.dataset.upPick, tick.dataset.alt); save(); return true; }
 		// WHAT: Remember which crafters are folded. WHY: Re-renders rebuild the page; folds should stay as the user left them.
@@ -678,7 +843,7 @@
 	}
 
 	const api = { init, html, afterRender, handleChange, handleInput, handleClick, plan, held, defaultSource, uncounted, itemName,
-		altUpgrades, whyNot, makersOf, toggleUpgrade, _picks: () => picks };
+		altUpgrades, whyNot, makersOf, toggleUpgrade, kindsFor, bestOfKind, effectivePicks, _picks: () => picks };
 	if (typeof module !== 'undefined' && module.exports) module.exports = api;
 	else root.AttCraftView = api;
 })(typeof window !== 'undefined' ? window : globalThis);

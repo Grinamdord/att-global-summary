@@ -123,6 +123,11 @@ local function ScanUpgrades()
 	rec.name = (GetUnitName and GetUnitName("player")) or UnitName("player")
 	rec.classColor = ns.GetClassColorHex(classFile)
 	rec.level = UnitLevel("player")
+	-- WHAT: The class and the spec GearQuest is using (e.g. "fury", "holy", "bear").
+	-- WHY:  The dashboard suggests elixirs by spec (user request): a holy paladin wants mana, a retribution one strength.
+	rec.classFile = classFile
+	local okSpec, spec = pcall(GQ.GetEffectiveSpec, GQ)
+	rec.spec = okSpec and type(spec) == "string" and spec or nil
 	rec.scanned = time()
 	-- WHAT: How long the scan took, in ms. WHY: Lets a slow scan be spotted from the saved file without in-game tools.
 	if started then rec.ms = math.floor(debugprofilestop() - started + 0.5) end

@@ -450,4 +450,8 @@ table.matrix { border-collapse: separate; border-spacing: 0; }
 .cr-up.on .cr-tick { background: #1f4a2c; border-color: #3c7a4c; }
 .cr-slot { color: var(--muted); font-size: 11px; display: inline-block; min-width: 62px; }
 .cr-more > summary { cursor: pointer; padding: 4px 12px 6px; }
-.cr-alt .cr-warn { margin: 0 12px 6px; }
+.cr-alt .cr-warn { margin: 0 12px 6px; }/* Crafting view: per-alt elixir / scope / potion amounts (crafting-view.js consumablesHtml). */
+.cr-cons-row { grid-template-columns: 76px minmax(160px, 1fr) minmax(0, 1.3fr); }
+.cr-cons-row input { width: 56px; }
+.cr-dim { opacity: .65; cursor: default; }
+.cr-pad { padding: 0 12px; }

@@ -36,6 +36,29 @@ local RESET = "|r"
 -- Recipe scan
 -- ---------------------------------------------------------------------------------------------
 
+-- WHAT: Recipes waiting for their item's data (itemID -> list of recipe tables), filled on GET_ITEM_INFO_RECEIVED.
+local pendingReq = {}
+
+-- WHAT: Stores the level needed to use the recipe's item (r.req), or asks the game to load it and fills it in later.
+-- WHY:  The dashboard suggests the best elixir/potion an alt can use; that needs each item's required level, which
+--       GetItemInfo only answers once the item is cached.
+-- NOTE: `noRetry` (from the item-data event) stops a never-loading item from being requested again and again.
+local function FillRequiredLevel(r, noRetry)
+	local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+	if not getInfo then return end
+	local ok, name, _, _, itemLevel, minLevel = pcall(getInfo, r.item)
+	if ok and name and minLevel then
+		r.req = minLevel
+		-- WHAT: Item level too. WHY: Bandages have no required level; item level is what ranks Heavy Linen over Linen.
+		r.ilvl = itemLevel
+	elseif not noRetry then
+		local list = pendingReq[r.item] or {}
+		list[#list + 1] = r
+		pendingReq[r.item] = list
+		if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, r.item) end
+	end
+end
+
 -- WHAT: Reads one recipe's output item, amount made and required materials.
 -- WHY:  Optional slots (e.g. "finishing" reagents) aren't needed to craft, so only required slots count as materials.
 --       Enchants have no output item; they're kept (item = nil) so the dashboard can still list them later.
@@ -51,7 +74,18 @@ local function ReadRecipe(recipeID, info)
 		end
 	end
 	local out = s.outputItemID
-	return { item = (out and out > 0) and out or nil, qty = s.quantityMin or 1, mats = mats, name = info.name }
+	local r = { item = (out and out > 0) and out or nil, qty = s.quantityMin or 1, mats = mats, name = info.name }
+	if r.item then
+		FillRequiredLevel(r)
+		-- WHAT: The item's category (classID / subClassID; 0 / 5 is Food & Drink). Answered instantly, no cache needed.
+		-- WHY:  The dashboard suggests food per alt and must tell food from other Cooking results (e.g. Basic Campfire).
+		local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+		if instant then
+			local ok, _, _, _, _, _, classID, subClassID = pcall(instant, r.item)
+			if ok then r.cls, r.sub = classID, subClassID end
+		end
+	end
+	return r
 end
 
 -- WHAT: Saves the open profession window's learned recipes and skill for the current character.
@@ -323,11 +357,21 @@ end
 -- WHAT: Event frame for the recipe scan and skill refresh.
 local frame = CreateFrame("Frame")
 -- NOTE: Registering an event the client lacks raises an error, so each is guarded.
-for _, ev in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "PLAYER_ENTERING_WORLD", "SKILL_LINES_CHANGED" }) do
+for _, ev in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "PLAYER_ENTERING_WORLD", "SKILL_LINES_CHANGED",
+	"GET_ITEM_INFO_RECEIVED" }) do
 	pcall(frame.RegisterEvent, frame, ev)
 end
 local scanPending = false
-frame:SetScript("OnEvent", function(_, event)
+frame:SetScript("OnEvent", function(_, event, itemID)
+	-- WHAT: An item's data arrived: fill in the required level of the recipes waiting for it (FillRequiredLevel).
+	if event == "GET_ITEM_INFO_RECEIVED" then
+		local list = itemID and pendingReq[itemID]
+		if list then
+			pendingReq[itemID] = nil
+			for _, r in ipairs(list) do pcall(FillRequiredLevel, r, true) end
+		end
+		return
+	end
 	-- WHAT: A new window opening forgets which profession was last confirmed. WHY: So each opening prints one line.
 	if event == "TRADE_SKILL_SHOW" then ns.announcedProfession = nil end
 	if event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_LIST_UPDATE" then
