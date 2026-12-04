@@ -2,7 +2,7 @@
 //
 // WHAT: A small recursive-descent parser for the subset of Lua that WoW writes into SavedVariables files:
 //       top-level `Name = value` assignments, where value is a table constructor, string, number, boolean or nil.
-// WHY:  The dashboard reads AttGlobalSummary.lua straight from disk; pulling in a full Lua interpreter for this
+// WHY:  The dashboard reads GlobalAltHelper.lua straight from disk; pulling in a full Lua interpreter for this
 //       would be overkill, and WoW's output format is regular and well-defined.
 
 (function (root) {

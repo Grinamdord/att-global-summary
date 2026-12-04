@@ -1,4 +1,4 @@
-/* styles.css — ATT Global Summary dashboard
+/* styles.css — Global Alt Helper dashboard
    WHAT: Dark theme, sticky headers/first column, thick group separators, heat-map cells.
    WHY:  Dark background keeps light class colours (Priest white, Rogue yellow) readable; sticky edges keep names and
          row labels visible while scrolling a wide/tall matrix. */

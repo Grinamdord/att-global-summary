@@ -183,8 +183,8 @@
 	function html(model, tabId) {
 		const idb = model.itemDB;
 		if (!idb || !idb.items) {
-			return `<div class="empty"><h2>Item sets</h2><p>No item database yet. In game, open the <b>ATT Global Summary</b> window ` +
-				`(minimap button) and press <b>Scan items</b>, or type <code>/attsummary scanitems</code>. When it finishes, ` +
+			return `<div class="empty"><h2>Item sets</h2><p>No item database yet. In game, open the <b>Global Alt Helper</b> window ` +
+				`(minimap button) and press <b>Scan items</b>, or type <code>/gah scanitems</code>. When it finishes, ` +
 				`<code>/reload</code> or log out; this page picks it up.</p></div>`;
 		}
 		const opts = getOpts(tabId);

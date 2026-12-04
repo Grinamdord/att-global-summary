@@ -1,4 +1,4 @@
-// sets.js — groups the addon's item database (AttGlobalSummary.itemDB, see addon/ItemScan.lua) into item sets.
+// sets.js — groups the addon's item database (GlobalAltHelper.itemDB, see addon/ItemScan.lua) into item sets.
 //
 // WHAT: Pure data shaping (no DOM), shared by the Sets view and the tests:
 //         - bonus sets: items carrying the same game item-set number (`set`), exact;

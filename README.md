@@ -1,11 +1,11 @@
-# AttGlobalSummary
+# Global Alt Helper
 
 A WoW companion addon for [AllTheThings](https://www.curseforge.com/wow/addons/all-the-things), plus a local web dashboard. It shows ATT completion % for every character, broken down by zone, dungeon/raid, and profession.
 
 ## Layout
 
 ```
-addon/AttGlobalSummary/   WoW addon (copy or junction into Interface/AddOns)
+addon/GlobalAltHelper/   WoW addon (copy or junction into Interface/AddOns)
 web/                      Dashboard (vanilla HTML/JS + a small Python helper)
 art/                      Icon source (icon.svg) and the CurseForge logo
 tools/                    build-art.ps1 (icon → in-game TGA, logo PNG), build-release.ps1 (release zips)
@@ -15,7 +15,7 @@ tools/                    build-art.ps1 (icon → in-game TGA, logo PNG), build-
 
 Double-click **`Start Dashboard.cmd`**. It starts a small local helper (`web/serve.py`, Python standard library only) and opens the dashboard in your browser. Keep that console window open while you use the dashboard; closing it stops the helper.
 
-- The helper finds every `AttGlobalSummary.lua` under `C:\Program Files (x86)\World of Warcraft\<_forever_|_retail_>\WTF\Account\*\SavedVariables\` by itself, for all accounts.
+- The helper finds every `GlobalAltHelper.lua` under `C:\Program Files (x86)\World of Warcraft\<_forever_|_retail_>\WTF\Account\*\SavedVariables\` by itself, for all accounts.
   - WoW installed somewhere else? Copy `data/settings.example.json` to `data/settings.json` and put your WoW folder in `wowRoots`.
 - It needs Python 3 (python.org; tick *Add python.exe to PATH*). `Start Dashboard.cmd` tries `python` and then `py`.
 - The page checks for changes every 5 seconds, so a `/reload` or logout in game shows up on its own.
@@ -114,11 +114,13 @@ Firefox has no File System Access API, so the page falls back to a plain file pi
 Link the addon folder into each flavor you play. A junction means edits here apply everywhere. Run in PowerShell:
 
 ```powershell
-$src = "$env:USERPROFILE\Desktop\AttGlobalSummary\addon\AttGlobalSummary"
+$src = "$env:USERPROFILE\Desktop\GlobalAltHelper\addon\GlobalAltHelper"
 foreach ($f in '_retail_','_forever_') {
-  New-Item -ItemType Junction -Path "C:\Program Files (x86)\World of Warcraft\$f\Interface\AddOns\AttGlobalSummary" -Target $src
+  New-Item -ItemType Junction -Path "C:\Program Files (x86)\World of Warcraft\$f\Interface\AddOns\GlobalAltHelper" -Target $src
 }
 ```
+
+After moving this folder, re-aim the junctions with `powershell -ExecutionPolicy Bypass -File tools\migrate-to-globalalthelper.ps1 -Relink` (game closed).
 
 ## License
 
@@ -130,12 +132,12 @@ Third-party content, not covered by the MIT license:
 
 ## Releasing
 
-1. Bump `## Version:` in `addon/AttGlobalSummary/AttGlobalSummary.toc`.
-2. If `art/icon.svg` changed: `powershell -ExecutionPolicy Bypass -File tools\build-art.ps1`. This writes `addon/AttGlobalSummary/media/icon.tga`, `art/curseforge-logo.png` and `web/icon.svg`.
+1. Bump `## Version:` in `addon/GlobalAltHelper/GlobalAltHelper.toc`.
+2. If `art/icon.svg` changed: `powershell -ExecutionPolicy Bypass -File tools\build-art.ps1`. This writes `addon/GlobalAltHelper/media/icon.tga`, `art/curseforge-logo.png` and `web/icon.svg`.
 3. Run `node tools\check-builds.js`. It fails if a class in the tree data has no builds, or if a build has an unknown talent, the wrong number of points, or points out of legal order.
 4. Run `powershell -ExecutionPolicy Bypass -File tools\build-release.ps1`. It writes two zips into `dist/`:
-   - `AttGlobalSummary-<version>.zip`: the addon. Upload this to CurseForge.
-   - `AttGlobalSummary-Dashboard-<version>.zip`: the dashboard, as a separate download.
+   - `GlobalAltHelper-<version>.zip`: the addon. Upload this to CurseForge.
+   - `GlobalAltHelper-Dashboard-<version>.zip`: the dashboard, as a separate download.
    - Both are built from an allow-list. The build stops if a private file gets in: `blizzard-api.json`, `media-cache.json`, `talent-plans.json`, `settings.json`, `__pycache__`.
 5. The CurseForge page text is in `docs/curseforge-description.md`.
 
@@ -144,15 +146,15 @@ Third-party content, not covered by the MIT license:
 | Command | Effect |
 |---|---|
 | Minimap button (ring-and-bars icon) | Opens the **options window**. It has **Save now for dashboard** (asks Yes/Cancel, then recalculates and reloads the UI; not available in combat), *Recalculate on logout*, *Show minimap button*, and a character list where you **uncheck a character to ignore it**. Drag the button to move it around the minimap. |
-| `/attsummary options` | Open the options window (works even when the minimap button is hidden) |
-| `/attsummary save` | Same as the button, without the confirmation |
-| `/attsummary` | Recalculate and print the numbers in chat (written to disk at the next logout/reload) |
-| `/attsummary auto on\|off` | Recalculate on logout (default on) |
-| `/attsummary minimap` | Show or hide the minimap button |
-| `/attsummary ignore [name]` | Ignore a character (e.g. a bank alt): it's no longer scanned and is hidden on the dashboard. Its data is kept, and its gold is still saved at each logout and counted in the gold total. Without a name it applies to the current character. The name can be the in-game name ("My Bank Alt") or `Name-Realm`. |
-| `/attsummary unignore [name]` | Include it again; its kept data reappears straight away |
-| `/attsummary ignored` | List ignored characters |
-| `/attsummary forget [Name-Realm]` | Delete a character's saved data |
+| `/gah options` | Open the options window (works even when the minimap button is hidden) |
+| `/gah save` | Same as the button, without the confirmation |
+| `/gah` | Recalculate and print the numbers in chat (written to disk at the next logout/reload) |
+| `/gah auto on\|off` | Recalculate on logout (default on) |
+| `/gah minimap` | Show or hide the minimap button |
+| `/gah ignore [name]` | Ignore a character (e.g. a bank alt): it's no longer scanned and is hidden on the dashboard. Its data is kept, and its gold is still saved at each logout and counted in the gold total. Without a name it applies to the current character. The name can be the in-game name ("My Bank Alt") or `Name-Realm`. |
+| `/gah unignore [name]` | Include it again; its kept data reappears straight away |
+| `/gah ignored` | List ignored characters |
+| `/gah forget [Name-Realm]` | Delete a character's saved data |
 
 Don't use `/attexport`: that's ATT's own Export window.
 
@@ -160,10 +162,10 @@ WoW writes SavedVariables only on logout, exit, character switch, or `/reload`. 
 
 ## Output
 
-The scan writes to `WTF/Account/<ACCOUNT>/SavedVariables/AttGlobalSummary.lua`. Retail and `_forever_` each have their own copy of this file.
+The scan writes to `WTF/Account/<ACCOUNT>/SavedVariables/GlobalAltHelper.lua`. Retail and `_forever_` each have their own copy of this file.
 
 ```lua
-AttGlobalSummary = {
+GlobalAltHelper = {
   schemaVersion = 2,
   config = { autoScan = true },
   meta = { attVersion = "5.4.19", gameVersion = "...", projectID = 1 },

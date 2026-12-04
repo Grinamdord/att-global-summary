@@ -1,6 +1,6 @@
 ﻿<#
   WHAT: Renders art/icon.svg into
-        - addon/AttGlobalSummary/media/icon.tga (64x64, 32-bit with alpha): the in-game icon (AddOns list, minimap button)
+        - addon/GlobalAltHelper/media/icon.tga (64x64, 32-bit with alpha): the in-game icon (AddOns list, minimap button)
         - art/curseforge-logo.png (400x400): the CurseForge project logo
   WHY:  WoW loads TGA/BLP textures (not SVG), and CurseForge wants a square PNG. One SVG stays the single source of
         truth; re-run this after editing it. Uses headless Microsoft Edge to rasterise the SVG (no extra tools needed on
@@ -13,7 +13,7 @@ Add-Type -AssemblyName System.Drawing
 # WHAT: Paths relative to the repo root (this script lives in tools/).
 $root = Split-Path -Parent $PSScriptRoot
 $svg = Join-Path $root 'art\icon.svg'
-$mediaDir = Join-Path $root 'addon\AttGlobalSummary\media'
+$mediaDir = Join-Path $root 'addon\GlobalAltHelper\media'
 $logoPng = Join-Path $root 'art\curseforge-logo.png'
 New-Item -ItemType Directory -Force $mediaDir | Out-Null
 

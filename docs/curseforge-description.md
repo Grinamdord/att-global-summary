@@ -1,8 +1,8 @@
-# ATT Global Summary
+# Global Alt Helper
 
 **See every character's AllTheThings progress side by side, plus gold, rested XP and talent plans, on one page.**
 
-AllTheThings shows the character you're logged in on. ATT Global Summary saves each character's progress when you log out. A companion dashboard on your own PC then puts them all in one table: every zone, dungeon, raid and profession, one column per character.
+AllTheThings shows the character you're logged in on. Global Alt Helper saves each character's progress when you log out. A companion dashboard on your own PC then puts them all in one table: every zone, dungeon, raid and profession, one column per character.
 
 > Unofficial companion addon. It isn't made by or affiliated with the AllTheThings team. **AllTheThings is required.**
 
@@ -27,7 +27,7 @@ AllTheThings shows the character you're logged in on. ATT Global Summary saves e
 
 **Dashboard (Windows):**
 1. Install [Python 3](https://www.python.org/downloads/) and tick *Add python.exe to PATH*.
-2. Download the dashboard zip: [latest release on GitHub](https://github.com/Grinamdord/att-global-summary/releases/latest) (the *AttGlobalSummary-Dashboard* zip). Unzip it anywhere.
+2. Download the dashboard zip: [latest release on GitHub](https://github.com/Grinamdord/global-alt-helper/releases/latest) (the *GlobalAltHelper-Dashboard* zip). Unzip it anywhere.
 3. Double-click **Start Dashboard.cmd**. Your browser opens the dashboard. Keep the console window open while you use it.
 4. Log out of each character once, so the addon saves its numbers.
 
@@ -36,10 +36,10 @@ If WoW isn't in `C:\Program Files (x86)\World of Warcraft`, copy `data\settings.
 ## In game
 
 - **Minimap button:** options, **Save now** (reloads the UI so the dashboard updates straight away), and a list where you can hide characters such as bank alts.
-- `/attsummary options`: the same window, even when the minimap button is hidden.
-- `/attsummary save`: save now.
-- `/attsummary ignore [name]` and `/attsummary unignore [name]`: hide or show a character. A hidden character's gold still counts in the total.
-- `/attsummary forget Name-Realm`: delete a character's saved data.
+- `/gah options`: the same window, even when the minimap button is hidden.
+- `/gah save`: save now.
+- `/gah ignore [name]` and `/gah unignore [name]`: hide or show a character. A hidden character's gold still counts in the total.
+- `/gah forget Name-Realm`: delete a character's saved data.
 
 ## Supported versions
 
@@ -51,4 +51,4 @@ Retail and WoW: Forever, the same as AllTheThings. The talent planner is for For
 - Talent tree data for WoW: Forever comes from [talentsforever.com](https://talentsforever.com/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Icons load from Wowhead's icon server.
 - Draft levelling builds are partly based on Method.gg's WoW: Forever guides. They're editable, so check them against a current guide.
 
-Author: Grinamdord · Source and issues: [github.com/Grinamdord/att-global-summary](https://github.com/Grinamdord/att-global-summary)
+Author: Grinamdord · Source and issues: [github.com/Grinamdord/global-alt-helper](https://github.com/Grinamdord/global-alt-helper)

@@ -1,7 +1,7 @@
 --[[
 ItemScan.lua — builds the item database behind the dashboard's Sets page.
 
-WHAT: `/attsummary scanitems` walks every item ATT knows, keeps the wearable ones (armour, weapons, shirts, tabards),
+WHAT: `/gah scanitems` walks every item ATT knows, keeps the wearable ones (armour, weapons, shirts, tabards),
       and saves for each: name, quality, slot, armour/weapon type, item level, required level, the game's item-set
       number (bonus sets only), icon, transmog appearance, whether the account has collected that appearance, and
       ATT's "where it comes from" path. Progress is printed in chat; there is no window.
@@ -10,7 +10,7 @@ WHY:  User request: a database of every item set (including white/green sets wit
       "collected" means the account can transmog to that look (the user's "ever had": selling the item doesn't undo it).
       The user wants nothing visual in game; the addon only gathers data and the dashboard groups items into sets.
 
-Data: AttGlobalSummary.itemDB = {
+Data: GlobalAltHelper.itemDB = {
         items = { [itemID] = { n, q, e, c, sc, il, rl, set, ic, ap, k, from } },   (see Record for each field)
         scannedAt, collectedAt, attVersion, gameVersion, total, missing,
       }
@@ -138,7 +138,7 @@ end
 local scan        -- the running scan: { queue, pos, inflight = { [id] = { at, tries } }, groups, done, total, ... }
 local ticker      -- C_Timer ticker driving the scan
 
--- WHAT: Tells the options window something changed (ns.OnItemScanProgress is set by AttGlobalSummary.lua).
+-- WHAT: Tells the options window something changed (ns.OnItemScanProgress is set by GlobalAltHelper.lua).
 -- WHY:  The window's progress bar follows the scan live. pcall: a UI error must never stop the scan.
 local function Notify()
 	if ns.OnItemScanProgress then pcall(ns.OnItemScanProgress) end
@@ -179,7 +179,7 @@ end
 -- WHY:  Collecting a look while playing must show on the dashboard without a new full scan. It only asks the
 --       client's own collection (no server requests), so it is cheap enough to run at every logout.
 local function RefreshCollected()
-	local idb = AttGlobalSummary and AttGlobalSummary.itemDB
+	local idb = GlobalAltHelper and GlobalAltHelper.itemDB
 	if not (idb and idb.items) then return 0 end
 	local changed = 0
 	for id, it in pairs(idb.items) do
@@ -214,7 +214,7 @@ local function Finish(stopped, quiet)
 	if not quiet then
 		ns.Print(string.format("Item scan %s: %d items saved%s. /reload or log out to write them to disk.",
 			stopped and "stopped" or "finished", n,
-			missing > 0 and string.format(", %d the server didn't answer (run /attsummary scanitems again to retry)", missing) or ""))
+			missing > 0 and string.format(", %d the server didn't answer (run /gah scanitems again to retry)", missing) or ""))
 	end
 	Notify()
 end
@@ -259,7 +259,7 @@ end
 -- WHY:  Resuming skips items already saved, so a stopped or interrupted scan (logout, /reload) picks up where it
 --       left off, and a re-run after a game patch only fetches the new items.
 local function Start(full)
-	if scan then ns.Print("The item scan is already running. /attsummary scanitems stop to stop it."); return end
+	if scan then ns.Print("The item scan is already running. /gah scanitems stop to stop it."); return end
 	local app = _G.AllTheThings
 	local find = app and app.SearchForFieldContainer
 	local ok, container = false, nil
@@ -301,7 +301,7 @@ local function Start(full)
 		return
 	end
 	ns.Print(string.format("Item scan started: %d wearable items to fetch%s. It runs in the background; " ..
-		"/attsummary scanitems stop to stop (it resumes where it left off).", scan.total,
+		"/gah scanitems stop to stop (it resumes where it left off).", scan.total,
 		known > 0 and string.format(" (%d already saved)", known) or ""))
 	ticker = C_Timer.NewTicker(TICK, Step)
 	Notify()
@@ -310,11 +310,11 @@ end
 -- WHAT: Progress for the options window: { running, done, total, looks, scannedAt }.
 --       Running: done = items saved so far (before this run + this run), total = every wearable item ATT knows.
 --       Idle: done = items saved, total = the last finished scan's total (or done), looks = looks collected.
--- WHY:  The window's progress bar (AttGlobalSummary.lua). While running it is called every tick, so it uses the
+-- WHY:  The window's progress bar (GlobalAltHelper.lua). While running it is called every tick, so it uses the
 --       scan's counters instead of counting thousands of saved items each time.
 function ns.ItemScanProgress()
 	if scan then return { running = true, done = scan.known + scan.done, total = scan.wearable } end
-	local idb = AttGlobalSummary and AttGlobalSummary.itemDB
+	local idb = GlobalAltHelper and GlobalAltHelper.itemDB
 	local n, looks = 0, 0
 	for _, it in pairs(idb and idb.items or {}) do n = n + 1; if it.k == 2 or it.k == 1 then looks = looks + 1 end end
 	return { running = false, done = n, total = math.max(n, idb and idb.total or 0), looks = looks,
@@ -323,7 +323,7 @@ end
 
 -- WHAT: Prints the scan's state.
 local function Status()
-	local idb = AttGlobalSummary and AttGlobalSummary.itemDB
+	local idb = GlobalAltHelper and GlobalAltHelper.itemDB
 	local n, collected = 0, 0
 	for _, it in pairs(idb and idb.items or {}) do n = n + 1; if it.k == 2 or it.k == 1 then collected = collected + 1 end end
 	if scan then
@@ -333,7 +333,7 @@ local function Status()
 		idb and idb.scannedAt and (", last full pass " .. date("%Y-%m-%d %H:%M", idb.scannedAt)) or ", never finished"))
 end
 
--- WHAT: `/attsummary scanitems [stop|status|full]`, called from the main slash handler.
+-- WHAT: `/gah scanitems [stop|status|full]`, called from the main slash handler.
 function ns.ScanItemsCommand(arg)
 	arg = (arg or ""):lower()
 	if arg == "stop" then

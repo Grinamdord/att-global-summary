@@ -2,7 +2,7 @@
 Crafting.lua — remembers what each of the account's crafters can make, and says so in item tooltips.
 
 WHAT: When a profession window opens, saves that character's learned recipes (output item, amount made, materials)
-      and skill into AttGlobalSummary.crafters. Any item tooltip, on any character, then gets a line such as
+      and skill into GlobalAltHelper.crafters. Any item tooltip, on any character, then gets a line such as
       "Craftable: Some Crafter (Blacksmithing)", or why no crafter can make it yet (recipe not learned, skill too low,
       nobody has the profession) when GearQuest's recipe table knows the item is crafted.
 WHY:  The user levels many alts and has one crafter per profession. While picking gear (e.g. in GearQuest) on an alt,
@@ -331,7 +331,7 @@ if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and
 end
 
 -- ---------------------------------------------------------------------------------------------
--- Chat summary (/attsummary crafters)
+-- Chat summary (/gah crafters)
 -- ---------------------------------------------------------------------------------------------
 
 -- WHAT: Prints every saved crafter with its professions, skill and recipe count.

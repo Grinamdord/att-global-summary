@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
   <!--
-    WHAT: ATT Global Summary's own icon: a completion ring around three rising bars, on a dark rounded tile.
+    WHAT: Global Alt Helper's own icon: a completion ring around three rising bars, on a dark rounded tile.
     WHY:  The addon needs its own identity for CurseForge and the in-game AddOns list, instead of borrowing
           AllTheThings' logo. Ring = "overall completion", bars = "per-character progress". Few, bold shapes so it still
           reads at 16-32px. Source of truth for tools/build-art.ps1, which renders the in-game TGA and the CurseForge PNG.

@@ -1,11 +1,11 @@
-"""serve.py - tiny local server for the ATT Global Summary dashboard.
+"""serve.py - tiny local server for the Global Alt Helper dashboard.
 
-WHAT: Serves the dashboard (this folder) on http://127.0.0.1:8765 and exposes the AttGlobalSummary.lua export of each
+WHAT: Serves the dashboard (this folder) on http://127.0.0.1:8765 and exposes the GlobalAltHelper.lua export of each
       WoW flavor at /api/files (list) and /api/file/<flavor> (contents). Opens the dashboard in the browser on start.
 WHY:  Browsers refuse to open files under "C:\\Program Files" through a web page (they're treated as system files), and
       a web page can never read a disk path on its own. A local helper can, so the dashboard loads the data
       automatically with no file picking. It listens on 127.0.0.1 only and serves nothing but this folder, the
-      AttGlobalSummary.lua files it finds, and the AllTheThings.lua next to each (for profession skill levels). It
+      GlobalAltHelper.lua files it finds, and the AllTheThings.lua next to each (for profession skill levels). It
       also relays Wowhead's 3D model viewer files for the Sets page's preview (see "3D viewer relay" below).
 
 Run:  python serve.py        (or double-click "Start Dashboard.cmd" in the project folder)
@@ -27,7 +27,7 @@ WOW_ROOTS = [
     r"C:\Program Files\World of Warcraft",
 ]
 FLAVORS = {"forever": "_forever_", "retail": "_retail_"}
-FILE_NAME = "AttGlobalSummary.lua"
+FILE_NAME = "GlobalAltHelper.lua"
 # WHAT: ATT's own SavedVariables file, read from the same folder as each export.
 # WHY:  ATT saves every character's profession skill levels there (ATTCharacterData[guid].ProfessionRanks), so the
 #       dashboard can show levels for all characters without logging into each one.
@@ -88,7 +88,7 @@ def wow_roots():
 
 
 def find_exports(flavor):
-    """WHAT: Returns every AttGlobalSummary.lua for a flavor, across all WoW roots and all account folders.
+    """WHAT: Returns every GlobalAltHelper.lua for a flavor, across all WoW roots and all account folders.
     WHY:  Characters can live on several accounts; the dashboard merges them all."""
     folder = FLAVORS.get(flavor)
     if not folder:
@@ -231,7 +231,7 @@ ITEM_DISPLAY_MAX_IDS = 40
 # WHY:  Weapons, shields and held items use meta/item/<display>.json instead; neck, rings, trinkets aren't drawn.
 ARMOR_TYPES = {1, 3, 4, 5, 6, 7, 8, 9, 10, 16, 19, 20}
 HELD_TYPES = {13, 14, 15, 17, 21, 22, 23, 25, 26}
-UA = {"User-Agent": "Mozilla/5.0 (AttGlobalSummary dashboard)"}
+UA = {"User-Agent": "Mozilla/5.0 (GlobalAltHelper dashboard)"}
 
 
 def zam_path_ok(rel):

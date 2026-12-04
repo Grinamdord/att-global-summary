@@ -1,4 +1,4 @@
-// model.js — turns the parsed AttGlobalSummary SavedVariable into the rows/columns the dashboard renders.
+// model.js — turns the parsed GlobalAltHelper SavedVariable into the rows/columns the dashboard renders.
 //
 // WHAT: Pure data shaping (no DOM): character columns grouped by faction + race, and row sections for zones,
 //       dungeons/raids and professions, with per-group subtotals and per-row "all characters" totals.
@@ -85,7 +85,7 @@
 	// ------------------------------------------------------------------------------------------------
 
 	// WHAT: Turns the addon's snapshot list into [{ t: ms timestamp, progress, total, percent }], oldest first.
-	// WHY:  The addon appends a snapshot at every save (AttGlobalSummary.lua RecordHistory).
+	// WHY:  The addon appends a snapshot at every save (GlobalAltHelper.lua RecordHistory).
 	//       `ts` is the save time; very early test files had only `d` (a local date), read as local midnight. A parse of
 	//       an empty Lua table may come back as [] or {}, so accept both and drop malformed entries.
 	function historyOf(list) {
@@ -292,7 +292,7 @@
 	// WHY:  Order = faction (Alliance, Horde, others) → race → class name → character name, so each class sits in the
 	//       same relative position across race groups (user request).
 	function buildColumns(data) {
-		// WHAT: Skip characters on the addon's ignore list (/attsummary ignore).
+		// WHAT: Skip characters on the addon's ignore list (/gah ignore).
 		// WHY:  The addon keeps their entry (un-ignoring restores it; their gold still counts, see hiddenGold) but hides it.
 		const ignored = data.ignored || {};
 		const chars = Object.keys(data.characters || {}).filter(k => !ignored[k]).map(k => makeCharacter(k, data.characters[k]));

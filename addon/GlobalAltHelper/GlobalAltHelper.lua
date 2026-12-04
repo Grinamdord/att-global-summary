@@ -1,5 +1,5 @@
 --[[
-AttGlobalSummary — companion addon for AllTheThings (ATT).
+GlobalAltHelper — companion addon for AllTheThings (ATT).
 
 WHAT: For the logged-in character, exports ATT completion (progress / total / percent) for:
         - overall (ATT Main List total)
@@ -7,7 +7,7 @@ WHAT: For the logged-in character, exports ATT completion (progress / total / pe
         - every dungeon / raid in ATT's Instances category
         - every profession the character knows
         - the zone the character is standing in at scan time
-      into the AttGlobalSummary SavedVariable, keyed by "Name-Realm".
+      into the GlobalAltHelper SavedVariable, keyed by "Name-Realm".
 WHY:  ATT only shows these numbers one window at a time for the current character. Exporting them per
       character lets the web dashboard build a Characters x Zones/Instances/Professions matrix with no manual
       data entry; because ATT computes the numbers, they follow every ATT database update automatically.
@@ -28,7 +28,7 @@ ATT internals used (verified against ATT 5.4.19, identical files in _retail_ and
 
 When: the scan runs on PLAYER_LOGOUT (logout, exit, character switch, /reload) — the only moments WoW writes
       SavedVariables — so the file always holds numbers from the end of the session. The minimap button /
-      `/attsummary save` reloads the UI to trigger that on demand.
+      `/gah save` reloads the UI to trigger that on demand.
 ]]
 
 -- WHAT: Capture this addon's folder name and its private namespace table from the varargs WoW passes to every file.
@@ -59,7 +59,7 @@ local MAX_WAIT_SECONDS = 120
 -- WHAT: Prints a prefixed message to the default chat frame.
 -- WHY:  Keeps all addon output visually identifiable.
 local function Print(msg)
-	DEFAULT_CHAT_FRAME:AddMessage("|cff66ccffATT Summary:|r " .. tostring(msg))
+	DEFAULT_CHAT_FRAME:AddMessage("|cff66ccffAlt Helper:|r " .. tostring(msg))
 end
 
 -- WHAT: Converts progress/total to a percentage TRUNCATED (not rounded) to two decimals, capped at 100 (0 when total is 0).
@@ -108,17 +108,17 @@ end
 -- SavedVariables
 -- ---------------------------------------------------------------------------------------------
 
--- WHAT: Ensures the AttGlobalSummary SavedVariable exists with its config/characters tables.
+-- WHAT: Ensures the GlobalAltHelper SavedVariable exists with its config/characters tables.
 -- WHY:  WoW restores SavedVariables before ADDON_LOADED; first-ever load gets nil and must be seeded.
 local function InitDB()
-	AttGlobalSummary = AttGlobalSummary or {}
-	local db = AttGlobalSummary
+	GlobalAltHelper = GlobalAltHelper or {}
+	local db = GlobalAltHelper
 	db.schemaVersion = SCHEMA_VERSION
 	db.config = db.config or {}
 	-- WHAT: Drop the obsolete configured zone list from schema 1.
 	-- WHY:  Zones are now always "all zones in ATT"; a stale list would only confuse anyone reading the file.
 	db.config.zones = nil
-	-- WHAT: Drop the result of the removed /attsummary check diagnostic.
+	-- WHAT: Drop the result of the removed /gah check diagnostic.
 	-- WHY:  It described the abandoned Mini List method and would only mislead the dashboard or a reader.
 	db.check = nil
 	if db.config.autoScan == nil then
@@ -156,10 +156,10 @@ end
 local function ValidateATT(app)
 	if not app then return false, "AllTheThings is not loaded." end
 	if type(app.TopLevelUpdateGroup) ~= "function" then
-		return false, "ATT API changed: app.TopLevelUpdateGroup is missing. AttGlobalSummary needs an update."
+		return false, "ATT API changed: app.TopLevelUpdateGroup is missing. GlobalAltHelper needs an update."
 	end
 	if not (app.GetWindow or app.GetDatabaseRoot) then
-		return false, "ATT API changed: cannot find the Main List root. AttGlobalSummary needs an update."
+		return false, "ATT API changed: cannot find the Main List root. GlobalAltHelper needs an update."
 	end
 	return true
 end
@@ -1143,7 +1143,7 @@ local function RunScan(reason)
 	end
 	-- WHAT: Ignored characters are never scanned.
 	if InitDB().ignored[GetCharacterKey()] then
-		Print("This character is ignored (/attsummary unignore to include it again).")
+		Print("This character is ignored (/gah unignore to include it again).")
 		return
 	end
 
@@ -1255,9 +1255,9 @@ end
 
 -- WHAT: Yes/Cancel confirmation (standard WoW popup) shown before the button reloads the UI.
 -- WHY:  User request: a single click reloading the whole UI is too easy to trigger by accident. hideOnEscape lets Esc
---       cancel; whileDead allows saving while a ghost. The typed `/attsummary save` skips it (already deliberate).
-StaticPopupDialogs["ATTGLOBALSUMMARY_CONFIRM_SAVE"] = {
-	text = "ATT Global Summary\n\nSave now for the dashboard?\nThis reloads the UI.",
+--       cancel; whileDead allows saving while a ghost. The typed `/gah save` skips it (already deliberate).
+StaticPopupDialogs["GLOBALALTHELPER_CONFIRM_SAVE"] = {
+	text = "Global Alt Helper\n\nSave now for the dashboard?\nThis reloads the UI.",
 	button1 = YES or "Yes",
 	button2 = CANCEL or "Cancel",
 	OnAccept = function() SaveNow() end,
@@ -1271,15 +1271,15 @@ local function ConfirmSave()
 		Print("Can't save during combat — try again after the fight.")
 		return
 	end
-	StaticPopup_Show("ATTGLOBALSUMMARY_CONFIRM_SAVE")
+	StaticPopup_Show("GLOBALALTHELPER_CONFIRM_SAVE")
 end
 
 -- WHAT: Tooltip text shared by the minimap button and the AddOns compartment entry.
 local function ShowSaveTooltip(owner)
 	GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
-	GameTooltip:AddLine("ATT Global Summary")
+	GameTooltip:AddLine("Global Alt Helper")
 	GameTooltip:AddLine("Click: options, save now, ignore characters", 1, 1, 1)
-	local entry = AttGlobalSummary and AttGlobalSummary.characters and AttGlobalSummary.characters[GetCharacterKey()]
+	local entry = GlobalAltHelper and GlobalAltHelper.characters and GlobalAltHelper.characters[GetCharacterKey()]
 	if entry and entry.lastUpdated then
 		GameTooltip:AddLine("Last saved scan: " .. date("%Y-%m-%d %H:%M", entry.lastUpdated), 0.7, 0.7, 0.7)
 	end
@@ -1288,16 +1288,16 @@ local function ShowSaveTooltip(owner)
 end
 
 -- WHAT: Global hooks for the AddOns compartment (the addon dropdown by the minimap), named in the .toc.
--- WHY:  Clients that have the compartment show "ATT Global Summary" there; others simply ignore the .toc lines.
+-- WHY:  Clients that have the compartment show "Global Alt Helper" there; others simply ignore the .toc lines.
 -- WHAT: Forward declarations shared by the options window and the minimap button (they reference each other).
 local minimapButton, ToggleOptions
 
-function AttGlobalSummary_OnCompartmentClick() ToggleOptions() end
-function AttGlobalSummary_OnCompartmentEnter(_, button) ShowSaveTooltip(button) end
-function AttGlobalSummary_OnCompartmentLeave() GameTooltip:Hide() end
+function GlobalAltHelper_OnCompartmentClick() ToggleOptions() end
+function GlobalAltHelper_OnCompartmentEnter(_, button) ShowSaveTooltip(button) end
+function GlobalAltHelper_OnCompartmentLeave() GameTooltip:Hide() end
 
 -- ---------------------------------------------------------------------------------------------
--- Options window (opened from the minimap button / AddOns compartment / `/attsummary options`)
+-- Options window (opened from the minimap button / AddOns compartment / `/gah options`)
 -- ---------------------------------------------------------------------------------------------
 
 -- WHAT: Builds the list shown in the window: every exported or ignored character of this account + the current one.
@@ -1397,7 +1397,7 @@ end
 -- WHY:  Plain frame + standard templates (BasicFrameTemplateWithInset, UIPanelButtonTemplate, UICheckButtonTemplate,
 --       UIPanelScrollFrameTemplate) exist on both Retail and Classic-era clients, unlike the newer menu APIs.
 local function CreateOptions()
-	local f = CreateFrame("Frame", "AttGlobalSummaryOptions", UIParent, "BasicFrameTemplateWithInset")
+	local f = CreateFrame("Frame", "GlobalAltHelperOptions", UIParent, "BasicFrameTemplateWithInset")
 	-- WHAT: 70px taller than before. WHY: Room for the item database section above the character list.
 	f:SetSize(330, 526)
 	f:SetPoint("CENTER")
@@ -1410,11 +1410,11 @@ local function CreateOptions()
 	f:SetScript("OnDragStop", f.StopMovingOrSizing)
 	f:Hide()
 	-- WHAT: Esc closes the window (standard UISpecialFrames mechanism).
-	table.insert(UISpecialFrames, "AttGlobalSummaryOptions")
+	table.insert(UISpecialFrames, "GlobalAltHelperOptions")
 
 	local title = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	title:SetPoint("TOP", f, "TOP", 0, -5)
-	title:SetText("ATT Global Summary")
+	title:SetText("Global Alt Helper")
 
 	-- WHAT: Save/export button (Yes/Cancel confirmation, then UI reload).
 	local save = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
@@ -1436,7 +1436,7 @@ local function CreateOptions()
 		local db = InitDB()
 		db.config.minimapHidden = not self:GetChecked()
 		if minimapButton then minimapButton:SetShown(not db.config.minimapHidden) end
-		if db.config.minimapHidden then Print("Minimap button hidden. Reopen this window with /attsummary options.") end
+		if db.config.minimapHidden then Print("Minimap button hidden. Reopen this window with /gah options.") end
 	end)
 
 	-- WHAT: Turns the "Craftable: ..." item tooltip line on/off (Crafting.lua reads db.config.craftTooltip).
@@ -1518,7 +1518,7 @@ end
 -- WHY:  Requested on-demand save control. A scroll icon keeps it distinct from ATT's own minimap button.
 local function CreateMinimapButton()
 	if minimapButton or not Minimap then return end
-	local b = CreateFrame("Button", "AttGlobalSummaryMinimapButton", Minimap)
+	local b = CreateFrame("Button", "GlobalAltHelperMinimapButton", Minimap)
 	b:SetSize(31, 31)
 	b:SetFrameStrata("MEDIUM")
 	b:SetFrameLevel(8)
@@ -1533,7 +1533,7 @@ local function CreateMinimapButton()
 	icon:SetSize(17, 17)
 	-- WHAT: The addon's own icon (media/icon.tga, built from art/icon.svg), cropped inside its gold rim.
 	-- WHY:  Own identity for the public release; the round minimap border replaces the square tile's rim.
-	icon:SetTexture("Interface\\AddOns\\AttGlobalSummary\\media\\icon")
+	icon:SetTexture("Interface\\AddOns\\GlobalAltHelper\\media\\icon")
 	icon:SetTexCoord(0.1, 0.9, 0.1, 0.9)
 	icon:SetPoint("TOPLEFT", 7, -6)
 	local border = b:CreateTexture(nil, "OVERLAY")
@@ -1652,7 +1652,7 @@ frame:SetScript("OnEvent", function(_, event, arg1)
 		ScanOnLogout()
 
 	elseif event == "PLAYER_REGEN_ENABLED" then
-		-- WHAT: Run a manual /attsummary scan that was deferred because we were in combat.
+		-- WHAT: Run a manual /gah scan that was deferred because we were in combat.
 		-- WHY:  RunScan refuses to start in combat; this completes the request afterwards.
 		if pendingScan then
 			local pending = pendingScan
@@ -1666,10 +1666,11 @@ end)
 -- Slash commands
 -- ---------------------------------------------------------------------------------------------
 
--- WHAT: Register /attsummary (not /attexport).
+-- WHAT: Register /gah and the long form /globalalthelper (not /attexport).
 -- WHY:  ATT itself registers /attexport for its Export window (src/UI/Windows/Export.lua), which shadowed ours.
-SLASH_ATTGLOBALSUMMARY1 = "/attsummary"
-SlashCmdList.ATTGLOBALSUMMARY = function(msg)
+SLASH_GLOBALALTHELPER1 = "/gah"
+SLASH_GLOBALALTHELPER2 = "/globalalthelper"
+SlashCmdList.GLOBALALTHELPER = function(msg)
 	local db = InitDB()
 	-- WHAT: Split "command argument" and normalise case.
 	-- WHY:  A simple two-token grammar is all the commands need.
@@ -1717,7 +1718,7 @@ SlashCmdList.ATTGLOBALSUMMARY = function(msg)
 				if k:lower() == wanted or (type(name) == "string" and name:lower() == wanted) then key, display = k, name end
 			end
 			if not key then
-				Print("No exported character named '" .. arg .. "'. Log into it and type /attsummary " .. cmd .. " instead.")
+				Print("No exported character named '" .. arg .. "'. Log into it and type /gah " .. cmd .. " instead.")
 				return
 			end
 		end
@@ -1764,6 +1765,6 @@ SlashCmdList.ATTGLOBALSUMMARY = function(msg)
 		if ns.ScanItemsCommand then ns.ScanItemsCommand(arg) end
 
 	else
-		Print("Commands: /attsummary [scan] | options | save | auto [on|off] | minimap | ignore [name] | unignore [name] | ignored | forget [Name-Realm] | crafters | scanitems [stop|status|full]")
+		Print("Commands: /gah [scan] | options | save | auto [on|off] | minimap | ignore [name] | unignore [name] | ignored | forget [Name-Realm] | crafters | scanitems [stop|status|full]")
 	end
 end

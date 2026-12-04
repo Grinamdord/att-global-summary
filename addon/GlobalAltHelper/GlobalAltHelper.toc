@@ -1,6 +1,6 @@
 ## Interface: 11509, 16001, 20506, 30405, 38002, 40402, 50504, 120105, 120107
-## Title: ATT Global Summary
-## IconTexture: Interface/AddOns/AttGlobalSummary/media/icon
+## Title: Global Alt Helper
+## IconTexture: Interface/AddOns/GlobalAltHelper/media/icon
 ## Category-enUS: Collections
 ## Category-deDE: Kriegsmeutesammlungen
 ## Category-esES: Colecciones de banda guerrera
@@ -12,14 +12,14 @@
 ## Category-ruRU: Коллекции отряда
 ## Category-zhCN: 战团藏品
 ## Category-zhTW: 戰隊收藏
-## Notes: Unofficial AllTheThings companion: saves every character's collection progress, gold, rested XP and talents for the ATT Global Summary dashboard.
+## Notes: Unofficial AllTheThings companion: saves every character's collection progress, gold, rested XP and talents for the Global Alt Helper dashboard.
 ## Author: Grinamdord
 ## Version: 0.1.1
 ## Dependencies: AllTheThings
-## SavedVariables: AttGlobalSummary
-## AddonCompartmentFunc: AttGlobalSummary_OnCompartmentClick
-## AddonCompartmentFuncOnEnter: AttGlobalSummary_OnCompartmentEnter
-## AddonCompartmentFuncOnLeave: AttGlobalSummary_OnCompartmentLeave
+## SavedVariables: GlobalAltHelper
+## AddonCompartmentFunc: GlobalAltHelper_OnCompartmentClick
+## AddonCompartmentFuncOnEnter: GlobalAltHelper_OnCompartmentEnter
+## AddonCompartmentFuncOnLeave: GlobalAltHelper_OnCompartmentLeave
 
 # WHAT: Interface list is copied verbatim from AllTheThings 5.4.19's own .toc.
 # WHY:  We only run where ATT runs; matching its list keeps Retail and _forever_ loading without "out of date" flags.
@@ -29,7 +29,7 @@
 # WHAT: Category-* lines match ATT's .toc (Blizzard's localized "Collections" category names).
 # WHY:  Files this addon next to ATT in the AddOns list, in every client language (names must match exactly to group).
 
-AttGlobalSummary.lua
+GlobalAltHelper.lua
 Inventory.lua
 Crafting.lua
 Upgrades.lua

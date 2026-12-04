@@ -3,7 +3,7 @@ Upgrades.lua — asks GearQuest which crafted items would upgrade the current ch
 
 WHAT: A few seconds after login, and after any gear change or level-up, walks GearQuest's candidate list for every
       gear slot of this character, keeps the pieces a profession makes (GearQuest's craft data) that can be traded
-      (not Bind on Pickup) and score above what is worn, and saves them to AttGlobalSummary.upgrades[character].
+      (not Bind on Pickup) and score above what is worn, and saves them to GlobalAltHelper.upgrades[character].
 WHY:  The user has one crafter per profession and many alts. GearQuest knows each alt's best gear; this addon knows
       what each crafter can make. Saving GearQuest's crafted upgrades per alt lets the dashboard's Crafting page list
       "what to craft to make each alt better" and pre-fill the craft ticks that drive the mail list.
@@ -111,7 +111,7 @@ local function BuildUpgrades(GQ)
 	return { items = items, slots = #slots, errors = errors > 0 and errors or nil }
 end
 
--- WHAT: Saves this character's upgrade list (with name, colour, level and time) into AttGlobalSummary.upgrades.
+-- WHAT: Saves this character's upgrade list (with name, colour, level and time) into GlobalAltHelper.upgrades.
 local function ScanUpgrades()
 	local GQ = GearQuest()
 	if not GQ or Previewing(GQ) then return end

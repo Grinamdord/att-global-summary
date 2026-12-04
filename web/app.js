@@ -1,6 +1,6 @@
-// app.js — ATT Global Summary dashboard (rendering + file handling).
+// app.js — Global Alt Helper dashboard (rendering + file handling).
 //
-// WHAT: Loads AttGlobalSummary.lua for each game flavor (one tab each) via the File System Access API, builds the
+// WHAT: Loads GlobalAltHelper.lua for each game flavor (one tab each) via the File System Access API, builds the
 //       view model (model.js) and renders the Characters x Zones/Instances/Professions matrix.
 // WHY:  Zero-build vanilla JS so it can be opened straight from disk; the file handle is remembered so a later
 //       visit (or simply switching back to the tab after a /reload in game) re-reads fresh data without re-picking.
@@ -18,7 +18,7 @@
 		{ id: 'forever', label: 'Forever', folder: 'C:\\Program Files (x86)\\World of Warcraft\\_forever_\\WTF\\Account\\<ACCOUNT>\\SavedVariables\\' },
 		{ id: 'retail', label: 'Retail', folder: 'C:\\Program Files (x86)\\World of Warcraft\\_retail_\\WTF\\Account\\<ACCOUNT>\\SavedVariables\\' },
 	];
-	const FILE_NAME = 'AttGlobalSummary.lua';
+	const FILE_NAME = 'GlobalAltHelper.lua';
 
 	// WHAT: Per-tab runtime state. `server` = true when served by serve.py (automatic loading, no file picking).
 	const state = {
@@ -124,8 +124,8 @@
 		const t = state.tabs[tabId];
 		try {
 			const parsed = LuaSV.parseSavedVariables(text);
-			if (!parsed.AttGlobalSummary) throw new Error('This file has no AttGlobalSummary data. Pick ' + FILE_NAME + '.');
-			t.data = parsed.AttGlobalSummary;
+			if (!parsed.GlobalAltHelper) throw new Error('This file has no GlobalAltHelper data. Pick ' + FILE_NAME + '.');
+			t.data = parsed.GlobalAltHelper;
 			t.error = null;
 		} catch (e) {
 			t.data = null;
@@ -167,7 +167,7 @@
 						}
 					} catch (e) { /* keep going without ATT levels */ }
 				}
-				const sv = LuaSV.parseSavedVariables(f.text).AttGlobalSummary;
+				const sv = LuaSV.parseSavedVariables(f.text).GlobalAltHelper;
 				if (!sv) continue;
 				merged.meta = merged.meta || sv.meta;
 				// WHAT: Union of every account's ignore list.
@@ -672,7 +672,7 @@
 		// WHAT: Talents view only exists for Forever (its trees/builds are Forever's; Retail's talent system differs).
 		// WHAT: Crafting view wherever the addon has saved recipes (it also works on Retail's profession window).
 		const hasCrafters = !!(model && model.crafting && Object.keys(model.crafting.crafters).length);
-		// WHAT: Sets view wherever the addon has saved an item database (built by /attsummary scanitems), and always on
+		// WHAT: Sets view wherever the addon has saved an item database (built by /gah scanitems), and always on
 		//       Forever so the page can explain how to make one.
 		const hasItems = !!(model && model.itemDB);
 		const views = [['table', 'Table'], ['history', 'History']].concat(tabId === 'forever' ? [['talents', 'Talents']] : [])
@@ -683,7 +683,7 @@
 		const viewSwitch = model ? `<span class="seg view">` + views.map(([v, l]) =>
 			`<a data-view="${v}" class="${v === view ? 'on' : ''}">${l}</a>`).join('') + `</span>` : '';
 		document.getElementById('toolbar').innerHTML =
-			`<h1>ATT Global Summary</h1>${tabs}${viewSwitch}<span class="spacer"></span>` +
+			`<h1>Global Alt Helper</h1>${tabs}${viewSwitch}<span class="spacer"></span>` +
 			(model && view === 'table' ? `<button id="collapse-all">Collapse all</button><button id="expand-all">Expand all</button>${grpSwitch}` +
 				// WHAT: Row sort switch (within each group).
 				`<select id="sort"><option value="name"${sortBy === 'name' ? ' selected' : ''}>Sort: Name</option><option value="level"${sortBy === 'level' ? ' selected' : ''}>Sort: Level</option></select>` : '') +
@@ -742,7 +742,7 @@
 					`<div class="empty"><h2>${esc(tabDef.label)}</h2>` +
 					(t.error ? `<p class="error">${esc(t.error)}</p>` : '') +
 					`<p>No characters exported for ${esc(tabDef.label)} yet. Log into a character in game; the addon scans automatically ` +
-					`(or type <code>/attsummary</code>), then <code>/reload</code>. This page picks it up within a few seconds.</p></div>`;
+					`(or type <code>/gah</code>), then <code>/reload</code>. This page picks it up within a few seconds.</p></div>`;
 				return;
 			}
 			content.innerHTML =
@@ -751,7 +751,7 @@
 				`<p><b>Tip:</b> double-click <code>Start Dashboard.cmd</code> in the project folder instead. It loads the files automatically; ` +
 				`browsers won't let you pick files under Program Files here.</p>` +
 				(t.needsPermission ? `<p>The browser needs permission again to read the file. Click <b>Reconnect file</b>.</p>` : '') +
-				(model && !model.chars.length ? `<p>The file has no characters yet. Log into a character in game; the addon scans automatically (or type <code>/attsummary</code>), then <code>/reload</code>.</p>` : '') +
+				(model && !model.chars.length ? `<p>The file has no characters yet. Log into a character in game; the addon scans automatically (or type <code>/gah</code>), then <code>/reload</code>.</p>` : '') +
 				`<p>Click <b>Choose file…</b> and open <code>${esc(FILE_NAME)}</code> from:</p>` +
 				`<p><code>${esc(tabDef.folder)}</code></p>` +
 				`<p>Replace <code>&lt;ACCOUNT&gt;</code> with your account folder. The dashboard remembers the file and re-reads it whenever you come back to this window.</p></div>`;

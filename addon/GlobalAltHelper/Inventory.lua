@@ -1,9 +1,9 @@
 --[[
 Inventory.lua — remembers what each character carries (bags) and stores (bank), and the names of crafting materials.
 
-WHAT: Saves item counts into AttGlobalSummary.inventory[charKey] = { name, classColor, bags = {[itemID] = n},
+WHAT: Saves item counts into GlobalAltHelper.inventory[charKey] = { name, classColor, bags = {[itemID] = n},
       bank = {[itemID] = n}, bagsAt, bankAt, mail = {[itemID] = n}, mailAt, incoming = { {from, at, items} } }, plus
-      material names into AttGlobalSummary.itemNames[itemID]. `mail` is the mailbox as last read; `incoming` is what
+      material names into GlobalAltHelper.itemNames[itemID]. `mail` is the mailbox as last read; `incoming` is what
       the user's other characters mailed to this one since then.
 WHY:  The crafting feature has to know who holds the materials: the bank alt mails them to the crafters, and the
       dashboard's Crafting page builds that mail list. The dashboard can't look item names up itself, so the names of
