@@ -20,6 +20,8 @@
 	<div id="content"></div>
 	<!-- WHAT: Floating character hover card. -->
 	<div class="card" id="card"></div>
+	<!-- WHAT: Sets view's 3D preview panel (viewer3d.js). WHY: Outside #content so page re-renders don't reload the model. -->
+	<aside class="v3" id="viewer3d" hidden></aside>
 	<!-- WHAT: Fallback file input for browsers without the File System Access API (e.g. Firefox).
 	     WHY:  Still lets the dashboard work there, though the file must be picked again on each visit. -->
 	<input type="file" id="fallback-input" accept=".lua" hidden>
@@ -36,6 +38,14 @@
 	<script src="talents-view.js"></script>
 	<!-- WHAT: Crafting view: crafters' recipes, ticked crafts, and the bank alt's mail list. -->
 	<script src="crafting-view.js"></script>
+	<!-- WHAT: Sets view: item sets grouped from the addon's item scan, with collected looks. -->
+	<script src="sets.js"></script>
+	<script src="sets-view.js"></script>
+	<!-- WHAT: Weapons view: weapon / shield / off-hand looks grouped from the same item scan. -->
+	<script src="weapons.js"></script>
+	<script src="weapons-view.js"></script>
+	<!-- WHAT: 3D preview of a set on a character (Wowhead's viewer, loaded on first use through serve.py). -->
+	<script src="viewer3d.js"></script>
 	<script src="app.js"></script>
 </body>
 </html>

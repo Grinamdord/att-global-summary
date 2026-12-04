@@ -82,6 +82,28 @@
 		return { key, name, color: hex ? '#' + hex : null };
 	}
 
+	// WHAT: Splits character keys into race groups: [{ label, keys }], in the Table view's order (faction, then race),
+	//       keeping the given order inside each group. Characters with no saved race (e.g. the ignored bank alt) go
+	//       last under "Other".
+	// WHY:  User request: group the Crafting page by race, like the table's merged race headers.
+	function byRace(c, keys) {
+		const M = (typeof root !== 'undefined' && root.AttModel) || {};
+		const factions = M.FACTION_ORDER || ['Alliance', 'Horde'];
+		const groups = new Map();
+		for (const key of keys) {
+			const ch = (c.characters || {})[key];
+			const id = ch && ch.race ? (ch.faction || '') + ':' + ch.race : '';
+			if (!groups.has(id)) groups.set(id, { id, label: id ? (ch.raceName || ch.race) : 'Other', faction: ch && ch.faction, race: ch && ch.race, keys: [] });
+			groups.get(id).keys.push(key);
+		}
+		const fr = f => { const i = factions.indexOf(f); return i < 0 ? 99 : i; };
+		const rr = g => (M.raceRank ? M.raceRank(g.faction, g.race) : 0);
+		return [...groups.values()].sort((a, b) => (!a.id) - (!b.id) || fr(a.faction) - fr(b.faction) || rr(a) - rr(b) ||
+			a.label.localeCompare(b.label));
+	}
+	// WHAT: The heading above a race group; none when everyone is in one group (nothing to tell apart).
+	const raceHead = (groups, g) => (groups.length > 1 ? `<h4 class="cr-race">${esc(g.label)}</h4>` : '');
+
 	// WHAT: An item's name: saved material name, else a recipe that makes it, else "item <id>".
 	function itemName(c, id) {
 		const saved = (c.itemNames || {})[id];
@@ -412,7 +434,9 @@
 		{ id: 'defense', label: 'Armor elixir', prof: 'Alchemy', re: /^Elixir of .*Defense/i },
 		{ id: 'fortitude', label: 'Stamina elixir', prof: 'Alchemy', re: /^Elixir of .*Fortitude/i },
 		{ id: 'scope', label: 'Scope', prof: 'Engineering', re: /Scope$/i },
-		{ id: 'healing', label: 'Healing potions', prof: 'Alchemy', re: /Healing Potion$/i },
+		// WHAT: Healing potions are First Aid on Forever (verified in saved data: no Alchemy recipe makes one), so each
+		//       character makes its own (incident-010). The name match still finds an Alchemy one where a client has it.
+		{ id: 'healing', label: 'Healing potions', prof: 'First Aid', re: /Healing Potion$/i },
 		{ id: 'manapot', label: 'Mana potions', prof: 'Alchemy', re: /Mana Potion$/i },
 		// WHAT: Everyone has First Aid and Cooking (user note), so bandages and food are offered to every character.
 		{ id: 'bandage', label: 'Bandages', prof: 'First Aid', re: /Bandage$/i },
@@ -423,6 +447,8 @@
 	];
 	const kindMatches = (k, r, prof) => (k.test ? k.test(r, prof) : k.re.test(String(r.name || '')));
 	const KIND = Object.fromEntries(KINDS.map(k => [k.id, k]));
+	// WHAT: Professions every character has, whose items each character makes for itself (see bestOfKind).
+	const SELF_MADE = new Set(['First Aid']);
 
 	// WHAT: Which kinds each spec wants (GearQuest's spec IDs), and each class's default spec.
 	// WHY:  User request: elixirs follow the spec selected for the character (holy paladin → intellect, retribution →
@@ -465,6 +491,10 @@
 		let best = null;
 		for (const [key, cr] of Object.entries(c.crafters || {})) {
 			for (const [prof, p] of Object.entries(cr.professions || {})) {
+				// WHAT: First Aid recipes only count for the character itself.
+				// WHY:  incident-010: every character has First Aid (user), so its bandages and potions are made by the
+				//       character that uses them, never farmed out to another character and mailed over.
+				if (SELF_MADE.has(prof) && key !== forKey) continue;
 				for (const [rid, r] of Object.entries(p.recipes || {})) {
 					if (!r.item || !kindMatches(k, r, prof)) continue;
 					const req = Number(r.req) || 1;
@@ -481,8 +511,13 @@
 	}
 
 	// WHAT: When no crafter knows a kind: who has the profession but hasn't had its window saved, else nobody.
-	function kindHint(c, kindId) {
+	// NOTE: A First Aid kind is about the character itself (incident-010): its own window, or its own missing recipe.
+	function kindHint(c, kindId, forKey) {
 		const prof = KIND[kindId].prof;
+		if (SELF_MADE.has(prof) && forKey) {
+			const mine = (((c.crafters || {})[forKey] || {}).professions || {})[prof];
+			return mine ? `no ${prof} recipe for this yet` : `open ${prof} on ${who(c, forKey).name} once to save its recipes`;
+		}
 		if (Object.values(c.crafters || {}).some(cr => (cr.professions || {})[prof])) return `no ${prof} recipe for this yet`;
 		for (const [key, ch] of Object.entries(c.characters || {})) {
 			if (Object.values((ch && ch.professions) || {}).some(r => r && r.name === prof)) return `open ${prof} on ${who(c, key).name} once to save its recipes`;
@@ -645,7 +680,11 @@
 		out += upgradesHtml(c, collapsed);
 		// WHAT: Left column, below the upgrades: crafters → professions → recipes with a quantity box.
 		out += `<h3>All recipes</h3>`;
-		for (const key of crafterKeys) {
+		// WHAT: Crafters in race groups too, same order as the upgrades above.
+		const crafterGroups = byRace(c, crafterKeys);
+		for (const key of crafterGroups.flatMap(g => g.keys)) {
+			const g = crafterGroups.find(x => x.keys[0] === key);
+			if (g) out += raceHead(crafterGroups, g);
 			const w = who(c, key), cr = c.crafters[key];
 			const profs = Object.entries(cr.professions || {}).sort((a, b) => a[0].localeCompare(b[0]));
 			out += `<details class="cr-crafter" data-crafter="${esc(key)}"${collapsed.has(key) ? '' : ' open'}><summary>${nameHtml(w)} ` +
@@ -765,7 +804,12 @@
 				`and wait a few seconds; its crafted upgrades are saved then.</p>`;
 		}
 		let out = `<h3>Upgrades for your alts</h3>`;
-		for (const a of alts) {
+		// WHAT: Alts in race groups (byRace), a heading where a new group starts.
+		const groups = byRace(c, alts.map(x => x.key));
+		const order = groups.flatMap(g => g.keys.map(k => ({ a: alts.find(x => x.key === k), g })));
+		let lastGroup = null;
+		for (const { a, g } of order) {
+			if (g !== lastGroup) { out += raceHead(groups, g); lastGroup = g; }
 			const w = who(c, a.key), id = 'alt:' + a.key;
 			const ordered = a.kinds.filter(k => Number(((picks.alt || {})[a.key] || {})[k.id]) > 0).length;
 			out += `<details class="cr-crafter cr-alt" data-crafter="${esc(id)}"${collapsed.has(id) ? '' : ' open'}><summary>${nameHtml(w)} ` +
@@ -806,7 +850,7 @@
 			const detail = best
 				? `${esc(best.recipe.name)}${best.recipe.req ? ` <span class="cr-note">(level ${esc(best.recipe.req)})</span>` : ''} · ` +
 					`${nameHtml(who(c, best.key))} (${esc(best.prof)})`
-				: esc(kindHint(c, id));
+				: esc(kindHint(c, id, a.key));
 			out += `<label class="cr-row cr-up cr-cons-row${n > 0 ? ' on' : ''}${best ? '' : ' cr-dim'}" data-find="${esc(k.label.toLowerCase())}">` +
 				(best ? `<input class="cr-qty cr-cons" type="number" min="0" max="999" value="${n}" data-alt="${esc(a.key)}" data-kind="${esc(id)}">` : '<span></span>') +
 				`<span class="cr-rname">${esc(k.label)}</span><span class="cr-mats">${detail}</span></label>`;

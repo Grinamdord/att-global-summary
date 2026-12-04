@@ -33,3 +33,4 @@ AttGlobalSummary.lua
 Inventory.lua
 Crafting.lua
 Upgrades.lua
+ItemScan.lua

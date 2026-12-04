@@ -5,7 +5,8 @@ WHAT: Serves the dashboard (this folder) on http://127.0.0.1:8765 and exposes th
 WHY:  Browsers refuse to open files under "C:\\Program Files" through a web page (they're treated as system files), and
       a web page can never read a disk path on its own. A local helper can, so the dashboard loads the data
       automatically with no file picking. It listens on 127.0.0.1 only and serves nothing but this folder, the
-      AttGlobalSummary.lua files it finds, and the AllTheThings.lua next to each (for profession skill levels).
+      AttGlobalSummary.lua files it finds, and the AllTheThings.lua next to each (for profession skill levels). It
+      also relays Wowhead's 3D model viewer files for the Sets page's preview (see "3D viewer relay" below).
 
 Run:  python serve.py        (or double-click "Start Dashboard.cmd" in the project folder)
 """
@@ -14,6 +15,7 @@ import glob
 import http.server
 import json
 import os
+import re
 import sys
 import threading
 import webbrowser
@@ -208,6 +210,156 @@ class BlizzardMedia:
 MEDIA = BlizzardMedia()
 
 
+# WHAT: 3D viewer relay: Wowhead's model viewer files (wow.zamimg.com) and item -> model number lookups, cached here.
+# WHY:  Wowhead answers 403 to requests carrying another site's Origin, so the Sets page's 3D preview can't load its
+#       files directly; this server fetches them instead (plain GET, no Origin) and keeps a copy so repeat views are
+#       instant and work offline. Only item numbers and Wowhead's own file paths are sent, nothing about the player.
+#       The host is fixed (never taken from the URL), so this is not an open proxy.
+#       Wowhead's Forever section ("dataEnv 16") uses the "classicplus" model data: Forever's high-res bodies (Skyborne
+#       included) and Forever's item models (found 2026-12-03 from wowhead.com/forever's modelViewerVersion setting).
+ZAM_BASE = "https://wow.zamimg.com/modelviewer/"
+ZAM_ENV = "classicplus"
+ZAM_CACHE_DIR = os.path.join(DATA_DIR, "zam-cache")
+# WHAT: Allowed relay paths: classicplus/<folder>/<file>, plain characters only. WHY: Blocks "..", queries, other hosts.
+ZAM_PATH_RE = re.compile(r"classicplus(/[A-Za-z0-9_\-][A-Za-z0-9_.\-]*)+")
+ZAM_MISSING = set()
+ZAM_TTL_TEXT = 7 * 86400      # viewer script and JSON metadata: re-fetched weekly (Wowhead updates them together)
+ITEM_DISPLAY_PATH = os.path.join(DATA_DIR, "item-display-forever.json")
+ITEM_DISPLAY_TTL_MISS = 7 * 86400  # items Wowhead didn't know are asked again after a week
+ITEM_DISPLAY_MAX_IDS = 40
+# WHAT: Wowhead inventory types drawn on the body with an armour model (meta/armor/<type>/<display>.json).
+# WHY:  Weapons, shields and held items use meta/item/<display>.json instead; neck, rings, trinkets aren't drawn.
+ARMOR_TYPES = {1, 3, 4, 5, 6, 7, 8, 9, 10, 16, 19, 20}
+HELD_TYPES = {13, 14, 15, 17, 21, 22, 23, 25, 26}
+UA = {"User-Agent": "Mozilla/5.0 (AttGlobalSummary dashboard)"}
+
+
+def zam_path_ok(rel):
+    """WHAT: True when rel is a relay-able Wowhead viewer path like "classicplus/m2/1011653.m2"."""
+    return bool(ZAM_PATH_RE.fullmatch(rel)) and ".." not in rel
+
+
+def zam_get(rel):
+    """WHAT: (bytes, None) for a Wowhead viewer file, from the cache or fetched and cached; (None, status) if missing.
+    WHY:  Shared by the relay route and the item lookup (which checks a model file exists before using a slot)."""
+    import time
+    import urllib.error
+    import urllib.request
+    # WHAT: Files Wowhead said don't exist, remembered until the server restarts.
+    # WHY:  The item lookup checks model files that may not exist (chest vs robe); don't ask Wowhead twice.
+    if rel in ZAM_MISSING:
+        return None, 404
+    local = os.path.join(ZAM_CACHE_DIR, *rel.split("/"))
+    text_like = rel.endswith((".js", ".json"))
+    if os.path.isfile(local) and not (text_like and time.time() - os.path.getmtime(local) > ZAM_TTL_TEXT):
+        with open(local, "rb") as f:
+            return f.read(), None
+    try:
+        with urllib.request.urlopen(urllib.request.Request(ZAM_BASE + rel, headers=UA), timeout=30) as r:
+            body = r.read()
+    except urllib.error.HTTPError as e:
+        if e.code in (403, 404):
+            ZAM_MISSING.add(rel)
+        return None, e.code
+    except (urllib.error.URLError, OSError):
+        # WHAT: Offline: fall back to an expired cached copy if there is one.
+        if os.path.isfile(local):
+            with open(local, "rb") as f:
+                return f.read(), None
+        return None, 502
+    # WHAT: Write to a per-thread temp name, then swap in. WHY: Parallel requests for the same file never clash.
+    import threading
+    os.makedirs(os.path.dirname(local), exist_ok=True)
+    tmp = f"{local}.{threading.get_ident()}.tmp"
+    with open(tmp, "wb") as f:
+        f.write(body)
+    os.replace(tmp, local)
+    return body, None
+
+
+def zam_type(rel):
+    """WHAT: Content-Type for a relayed file, by extension (binary model files default to octet-stream)."""
+    ext = os.path.splitext(rel)[1].lower()
+    return {".js": "text/javascript", ".json": "application/json", ".webp": "image/webp", ".png": "image/png",
+            ".jpg": "image/jpeg"}.get(ext, "application/octet-stream")
+
+
+class ItemDisplays:
+    """WHAT: Item number -> {"display": model number, "slot": inventory type the viewer draws it in}, from Wowhead's
+          Forever item XML (www.wowhead.com/forever/item=<id>&xml), cached in data/item-display-forever.json.
+    WHY:  The viewer draws model numbers, not item numbers, and the game API doesn't expose them. Wowhead's Forever
+          database knows Forever's own items and Forever's model numbers (some differ from Classic's: the Disciple's
+          Stein is 753043 there, 18495 in Classic). The slot is checked against the model files: Wowhead lists some
+          robes as chest (5) while their model is filed as robe (20)."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        try:
+            with open(ITEM_DISPLAY_PATH, "r", encoding="utf-8") as f:
+                self.cache = json.load(f)
+        except (OSError, ValueError):
+            self.cache = {}
+
+    def _save(self):
+        os.makedirs(DATA_DIR, exist_ok=True)
+        tmp = ITEM_DISPLAY_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(self.cache, f)
+        os.replace(tmp, ITEM_DISPLAY_PATH)
+
+    @staticmethod
+    def _lookup(item_id):
+        """WHAT: {"display", "slot"} for one item, {"display": None} if Wowhead doesn't know it, None if unreachable."""
+        import urllib.error
+        import urllib.request
+        try:
+            url = f"https://www.wowhead.com/forever/item={item_id}&xml"
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=20) as r:
+                xml = r.read().decode("utf-8", "replace")
+        except (urllib.error.URLError, OSError):
+            return None
+        d = re.search(r'displayId="(\d+)"', xml)
+        s = re.search(r'<inventorySlot id="(\d+)"', xml)
+        if not d or not s or d.group(1) == "0":
+            return {"display": None, "slot": None}
+        display, slot = int(d.group(1)), int(s.group(1))
+        # WHAT: Confirm the model file exists for the slot (chest falls back to robe). WHY: See the class note.
+        if slot in ARMOR_TYPES:
+            for cand in ([5, 20] if slot == 5 else [slot]):
+                if zam_get(f"{ZAM_ENV}/meta/armor/{cand}/{display}.json")[0] is not None:
+                    return {"display": display, "slot": cand}
+            return {"display": None, "slot": slot}
+        if slot in HELD_TYPES:
+            ok = zam_get(f"{ZAM_ENV}/meta/item/{display}.json")[0] is not None
+            return {"display": display if ok else None, "slot": slot}
+        return {"display": None, "slot": slot}  # neck, rings, trinkets, bags: never drawn
+
+    def get(self, ids):
+        """WHAT: {id: {"display", "slot"} | None} for up to ITEM_DISPLAY_MAX_IDS ids; None = Wowhead unreachable."""
+        import time
+        out, changed = {}, False
+        for item_id in ids[:ITEM_DISPLAY_MAX_IDS]:
+            key = str(item_id)
+            with self.lock:
+                hit = self.cache.get(key)
+            if hit and (hit.get("display") or time.time() - hit.get("at", 0) < ITEM_DISPLAY_TTL_MISS):
+                out[key] = {"display": hit.get("display"), "slot": hit.get("slot")}
+                continue
+            found = self._lookup(item_id)
+            if found is not None:
+                with self.lock:
+                    self.cache[key] = dict(found, at=time.time())
+                changed = True
+            out[key] = found
+        if changed:
+            with self.lock:
+                self._save()
+        return out
+
+
+ITEM_DISPLAYS = ItemDisplays()
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     """WHAT: Static files from WEB_DIR plus two read-only API routes.
     WHY:  SimpleHTTPRequestHandler already confines static paths to `directory`; the API only ever opens paths that
@@ -259,6 +411,27 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                         entry["attText"] = f.read()
                 files.append(entry)
             return self.send_json(files)
+        if path.startswith("/zam/"):
+            # WHAT: A Wowhead viewer file (script, metadata, model, texture) through the relay (see zam_get).
+            rel = path[len("/zam/"):]
+            if not zam_path_ok(rel):
+                return self.send_json({"error": "bad path"}, 400)
+            body, status = zam_get(rel)
+            if body is None:
+                return self.send_json({"error": "not found"}, status or 404)
+            self.send_response(200)
+            self.send_header("Content-Type", zam_type(rel))
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if path == "/api/item-display":
+            # WHAT: Model numbers for ?ids=1,2,3 (see ItemDisplays).
+            import urllib.parse
+            query = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+            raw = (query.get("ids") or [""])[0]
+            ids = [int(x) for x in raw.split(",") if x.isdigit() and 0 < int(x) < 10_000_000]
+            return self.send_json(ITEM_DISPLAYS.get(ids))
         if path == "/api/character-media":
             # WHAT: Render/portrait image links for ?name=<in-game name> (see BlizzardMedia).
             import urllib.parse
@@ -309,6 +482,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+class Server(http.server.ThreadingHTTPServer):
+    """WHAT: The dashboard's HTTP server with a deep connection queue and daemon request threads.
+    WHY:  The stock queue holds only 5 waiting connections. The Sets page's 3D viewer fires dozens of file requests at
+          once, and on Windows the overflow was refused: 9 of 80 parallel downloads failed, and the lost files left
+          the helm, chest or whole body undrawn (incident-015). Daemon threads let the window close mid-download."""
+    request_queue_size = 256
+    daemon_threads = True
+
+
 def main():
     # WHAT: Optional "--port N" (default 8765).
     # WHY:  Lets a test instance run beside the user's running dashboard without touching it.
@@ -318,7 +500,7 @@ def main():
     open_browser = "--no-browser" not in sys.argv
     url = f"http://{HOST}:{port}/index.html"
     try:
-        server = http.server.ThreadingHTTPServer((HOST, port), Handler)
+        server = Server((HOST, port), Handler)
     except OSError:
         # WHAT: Port already in use, most likely because the dashboard server is already running. Just open the page
         #       (unless --no-browser was given).

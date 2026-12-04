@@ -579,6 +579,15 @@ local function RefreshSessionStats()
 	if guild and guild ~= "" then sessionStats.guild = guild end
 	local ok, ilvl = pcall(ComputeEquippedItemLevel)
 	if ok and ilvl then sessionStats.itemLevel = ilvl end
+	-- WHAT: The item in each equipped slot (slot number -> item ID), kept only when at least one slot reads.
+	-- WHY:  For the dashboard's 3D viewer (sets shown over the character's own gear). At logout the game no longer
+	--       reports equipped items (the first real save came out empty), so it is read during play like gold/guild.
+	local gear = {}
+	for slot = 1, 19 do
+		local id = GetInventoryItemID("player", slot)
+		if id then gear[slot] = id end
+	end
+	if next(gear) then sessionStats.equipped = gear end
 	RefreshXP()
 end
 
@@ -1095,6 +1104,12 @@ local function WriteCharacter(app, result, reason)
 		filters = (function() local ok, f = pcall(GetEnabledFilters, app); return ok and f or nil end)(),
 		-- WHAT: Spent talents per spec (see ReadTalents); live read first, else this session's last good one.
 		talents = (function() RefreshTalents(); return sessionTalents end)(),
+		-- WHAT: Body type (UnitSex: 2 male, 3 female) and the item in each equipped slot (slot number -> item ID).
+		-- WHY:  The dashboard's Sets page shows the character in 3D wearing a set; the model viewer needs race and
+		--       body type, and the equipped gear fills the slots the set doesn't cover.
+		sex = UnitSex("player"),
+		-- WHAT: Read during play (see RefreshSessionStats); refreshed once more here for a manual scan mid-session.
+		equipped = (function() RefreshSessionStats(); return sessionStats.equipped end)(),
 	}
 	db.meta = {
 		attVersion = GetATTVersion(),
@@ -1317,6 +1332,29 @@ local function CreateCheck(parent, label)
 	return cb
 end
 
+-- WHAT: Updates the item database section: button label, bar fill, percentage and the line under it.
+-- WHY:  Called when the window opens and by ItemScan.lua on every scan step (only while the window is shown).
+local function RefreshItemScan()
+	local f = optionsFrame
+	if not (f and f:IsShown() and ns.ItemScanProgress) then return end
+	local p = ns.ItemScanProgress()
+	local frac = (p.total and p.total > 0) and (p.done / p.total) or 0
+	f.scanBar:SetValue(frac)
+	f.scanButton:SetText(p.running and "Stop" or (p.done > 0 and "Update" or "Scan items"))
+	if p.running then
+		f.scanBar.text:SetText(string.format("%d%%  (%d / %d)", math.floor(frac * 100), p.done, p.total))
+		f.scanInfo:SetText("Scanning… /reload or log out afterwards to save it.")
+	elseif p.done == 0 then
+		f.scanBar.text:SetText("Not scanned yet")
+		f.scanInfo:SetText("Takes a few minutes; you can keep playing.")
+	else
+		f.scanBar.text:SetText(string.format("%d%%  (%d items)", math.floor(frac * 100), p.done))
+		f.scanInfo:SetText(string.format("%d looks collected · %s", p.looks or 0,
+			p.scannedAt and ("scanned " .. date("%Y-%m-%d %H:%M", p.scannedAt)) or "not finished: press Update"))
+	end
+end
+ns.OnItemScanProgress = RefreshItemScan
+
 -- WHAT: Re-reads settings and the character list into the window's widgets.
 -- WHY:  Called every time the window opens so it always reflects the current saved data.
 local function RefreshOptions()
@@ -1329,6 +1367,7 @@ local function RefreshOptions()
 	f.autoCheck:SetChecked(db.config.autoScan and true or false)
 	f.minimapCheck:SetChecked(not db.config.minimapHidden)
 	f.craftCheck:SetChecked(db.config.craftTooltip ~= false)
+	RefreshItemScan()
 
 	local list = CharacterList()
 	local current = GetCharacterKey()
@@ -1359,7 +1398,8 @@ end
 --       UIPanelScrollFrameTemplate) exist on both Retail and Classic-era clients, unlike the newer menu APIs.
 local function CreateOptions()
 	local f = CreateFrame("Frame", "AttGlobalSummaryOptions", UIParent, "BasicFrameTemplateWithInset")
-	f:SetSize(330, 456)
+	-- WHAT: 70px taller than before. WHY: Room for the item database section above the character list.
+	f:SetSize(330, 526)
 	f:SetPoint("CENTER")
 	f:SetFrameStrata("DIALOG")
 	f:SetClampedToScreen(true)
@@ -1406,8 +1446,41 @@ local function CreateOptions()
 	f.craftCheck:SetPoint("TOPLEFT", f.minimapCheck, "BOTTOMLEFT", 0, -2)
 	f.craftCheck:SetScript("OnClick", function(self) InitDB().config.craftTooltip = self:GetChecked() and true or false end)
 
+	-- WHAT: Item database section: Scan / Stop button and a progress bar with the percentage (ItemScan.lua).
+	-- WHY:  User request: start the item scan and watch its progress from this window instead of typing the command
+	--       and reading chat. The bar follows the scan live through ns.OnItemScanProgress.
+	local itemsHeader = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	itemsHeader:SetPoint("TOPLEFT", f.craftCheck, "BOTTOMLEFT", 2, -12)
+	itemsHeader:SetText("Item database (Sets page)")
+
+	f.scanButton = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+	f.scanButton:SetSize(90, 22)
+	f.scanButton:SetPoint("TOPLEFT", itemsHeader, "BOTTOMLEFT", -2, -6)
+	f.scanButton:SetScript("OnClick", function()
+		if not ns.ScanItemsCommand then return end
+		local p = ns.ItemScanProgress and ns.ItemScanProgress()
+		ns.ScanItemsCommand((p and p.running) and "stop" or "")
+	end)
+
+	-- WHAT: Progress bar: standard status-bar texture over a dark background, text centred on top.
+	f.scanBar = CreateFrame("StatusBar", nil, f)
+	f.scanBar:SetPoint("LEFT", f.scanButton, "RIGHT", 8, 0)
+	f.scanBar:SetSize(190, 18)
+	f.scanBar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+	f.scanBar:SetStatusBarColor(0.25, 0.6, 1)
+	f.scanBar:SetMinMaxValues(0, 1)
+	local bg = f.scanBar:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetColorTexture(0, 0, 0, 0.5)
+	f.scanBar.text = f.scanBar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	f.scanBar.text:SetPoint("CENTER")
+
+	-- WHAT: One line under the bar: what's saved and when.
+	f.scanInfo = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	f.scanInfo:SetPoint("TOPLEFT", f.scanButton, "BOTTOMLEFT", 2, -4)
+
 	local header = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	header:SetPoint("TOPLEFT", f.craftCheck, "BOTTOMLEFT", 2, -12)
+	header:SetPoint("TOPLEFT", f.scanInfo, "BOTTOMLEFT", 0, -12)
 	header:SetText("Characters (uncheck to ignore)")
 
 	-- WHAT: Scrollable character list.
@@ -1686,7 +1759,11 @@ SlashCmdList.ATTGLOBALSUMMARY = function(msg)
 		-- WHY:  Lets the user check in-game what the tooltip line knows, without opening the dashboard.
 		if ns.PrintCrafters then ns.PrintCrafters() end
 
+	elseif cmd == "scanitems" then
+		-- WHAT: Build or refresh the item database for the dashboard's Sets page (ItemScan.lua).
+		if ns.ScanItemsCommand then ns.ScanItemsCommand(arg) end
+
 	else
-		Print("Commands: /attsummary [scan] | options | save | auto [on|off] | minimap | ignore [name] | unignore [name] | ignored | forget [Name-Realm] | crafters")
+		Print("Commands: /attsummary [scan] | options | save | auto [on|off] | minimap | ignore [name] | unignore [name] | ignored | forget [Name-Realm] | crafters | scanitems [stop|status|full]")
 	end
 end

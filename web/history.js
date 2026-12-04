@@ -14,9 +14,10 @@
 	'use strict';
 
 	const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR;
-	// WHAT: Dash patterns for the 1st, 2nd, 3rd... character of the same class.
-	// WHY:  Class colour is the user's established identity for a character; a dash tells same-class lines apart.
-	const DASHES = ['', '7 4', '2 3', '10 3 2 3'];
+	// WHAT: Dash patterns for the 1st, 2nd, 3rd... race shown (in the table's faction → race order).
+	// WHY:  User request: every character of a race shares one line style, so a race reads as a family of lines;
+	//       class colour still tells the characters inside a race apart. Eight patterns cover every race on Forever.
+	const DASHES = ['', '7 4', '2 3', '10 3 2 3', '14 4', '4 4 1 4', '1 5', '10 2 2 2 2 2'];
 	const H = 380;                                       // chart height in px (the SVG is as wide as the page)
 	const M = { top: 16, right: 24, bottom: 30, left: 56 }; // margins for axis labels
 	const RANGES = [['1', '24 hours'], ['7', '7 days'], ['30', '30 days'], ['90', '90 days'], ['all', 'All']];
@@ -105,9 +106,13 @@
 		const all = model.chars.filter(ch => ch.history && ch.history.length);
 		const lastT = Math.max(...all.map(ch => ch.history[ch.history.length - 1].t));
 		const fromT = opts.range === 'all' ? -Infinity : lastT - Number(opts.range) * DAY;
-		const perClass = {};
+		// WHAT: Race id → index of that race in display order (model.chars is already sorted faction → race).
+		// WHY:  The index picks the race's dash pattern, so it stays the same for every character of the race.
+		const raceIdx = {};
 		const series = all.map(ch => {
-			const n = perClass[ch.className] = (perClass[ch.className] || 0) + 1;
+			const rid = raceId(ch);
+			if (!(rid in raceIdx)) raceIdx[rid] = Object.keys(raceIdx).length;
+			const n = raceIdx[rid] + 1;
 			const allPts = ch.history.map(s => ({ t: s.t, v: opts.measure === 'pct' ? s.percent : s.progress, s }));
 			const pts = allPts.filter(p => p.t >= fromT);
 			// WHAT: Carry the last value from before the range in at the range's left edge (marked `carried`).
@@ -115,9 +120,25 @@
 			//       though its value at the left edge is known.
 			const before = allPts.filter(p => p.t < fromT).pop();
 			if (before) pts.unshift({ t: fromT, v: before.v, s: before.s, carried: true });
-			return { ch, key: ch.key, color: ch.color, dash: DASHES[(n - 1) % DASHES.length], pts, hidden: opts.hidden.has(ch.key) };
+			return { ch, key: ch.key, race: rid, color: ch.color, dash: DASHES[(n - 1) % DASHES.length], pts, hidden: opts.hidden.has(ch.key) };
 		});
 		return { series, lastT, fromT };
+	}
+
+	// WHAT: A character's race group id (faction + race token), and its display name.
+	// WHY:  Faction is part of the id so a race on both sides (none on Forever, some on Retail) isn't merged.
+	const raceId = ch => (ch.faction || '') + ':' + (ch.race || 'Unknown');
+	const raceLabel = ch => ch.raceName || ch.race || 'Unknown';
+
+	// WHAT: Consecutive series of the same race grouped together, keeping the model's order.
+	function raceGroups(series) {
+		const groups = [];
+		for (const s of series) {
+			const last = groups[groups.length - 1];
+			if (last && last.id === s.race) last.series.push(s);
+			else groups.push({ id: s.race, label: raceLabel(s.ch), dash: s.dash, series: [s] });
+		}
+		return groups;
 	}
 
 	// WHAT: Short line sample in the series' colour and dash, for the legend and tooltip.
@@ -138,7 +159,7 @@
 			`<div class="hist-controls">` +
 			seg('range', opts.range, RANGES) +
 			seg('measure', opts.measure, [['pct', 'Overall %'], ['count', 'Items collected']]) +
-			`<span class="hint">Click a name to hide or show it. Hover the chart for exact values.</span></div>`;
+			`<span class="hint">Click a race or a name to hide or show it. Hover the chart for exact values.</span></div>`;
 
 		// WHAT: Empty state until there are at least two points to draw a line between.
 		if (nPoints < 2) {
@@ -196,13 +217,29 @@
 			lines += `<circle class="end" cx="${X(e.t).toFixed(1)}" cy="${Y(e.v).toFixed(1)}" r="4" fill="${esc(s.color)}"/>`;
 		}
 
-		// WHAT: Legend: one chip per character (line sample + name + latest value); click toggles visibility.
-		const legend = `<div class="hist-legend">` + series.map(s => {
+		// WHAT: Legend: Select all / Select none, then one row per race. The race name (with the race's line style in a
+		//       neutral colour) toggles the whole race; each character chip (line sample + name + latest value) toggles
+		//       that character.
+		// WHY:  User request: races and individual characters both selectable, plus a select-all. A race click shows
+		//       the race if any of it is hidden, else hides it, so one click always does the visible thing.
+		const keysAttr = list => esc(JSON.stringify(list.map(s => s.key)));
+		const chip = s => {
 			const last = s.ch.history[s.ch.history.length - 1];
 			const val = opts.measure === 'pct' ? last.percent : last.progress;
 			return `<a class="chip${s.hidden ? ' off' : ''}" data-hist-toggle="${esc(s.key)}" title="${s.hidden ? 'Show' : 'Hide'} ${esc(s.ch.name)}">` +
 				swatch(s) + `${esc(s.ch.name)} <span class="v">${esc(fmtVal(val, opts.measure))}</span></a>`;
-		}).join('') + `</div>`;
+		};
+		const legend = `<div class="hist-legend">` +
+			`<div class="hist-all"><span class="seg"><a data-hist-show="${keysAttr(series)}">Select all</a>` +
+			`<a data-hist-hide="${keysAttr(series)}">Select none</a></span></div>` +
+			raceGroups(series).map(g => {
+				const allOff = g.series.every(s => s.hidden), anyOff = g.series.some(s => s.hidden);
+				return `<div class="hist-race">` +
+					`<a class="race${allOff ? ' off' : anyOff ? ' part' : ''}" ${anyOff ? 'data-hist-show' : 'data-hist-hide'}="${keysAttr(g.series)}" ` +
+					`title="${anyOff ? 'Show' : 'Hide'} every ${esc(g.label)}">` +
+					swatch({ color: 'currentColor', dash: g.dash }) + `${esc(g.label)}</a>` +
+					`<span class="chips">${g.series.map(chip).join('')}</span></div>`;
+			}).join('') + `</div>`;
 
 		// WHAT: Geometry for the hover handler (bind) as JSON on the wrapper.
 		const geo = { x0, x1, W, left: M.left, right: M.right, top: M.top, ph, measure: opts.measure, ylo: yt.lo, yhi: yt.hi };
@@ -283,7 +320,7 @@
 	// WHAT: Handles a click inside the History view (range/measure switches, legend toggles).
 	// RETURNS true if the click was handled (the caller then re-renders).
 	function handleClick(target, tabId) {
-		const a = target.closest('[data-hist-range],[data-hist-measure],[data-hist-toggle]');
+		const a = target.closest('[data-hist-range],[data-hist-measure],[data-hist-toggle],[data-hist-show],[data-hist-hide]');
 		if (!a) return false;
 		const o = getOpts(tabId);
 		if (a.dataset.histRange) o.range = a.dataset.histRange;
@@ -292,6 +329,9 @@
 			const k = a.dataset.histToggle;
 			if (o.hidden.has(k)) o.hidden.delete(k); else o.hidden.add(k);
 		}
+		// WHAT: Show or hide a list of characters at once (a race, or everyone for Select all / Select none).
+		if (a.dataset.histShow) for (const k of JSON.parse(a.dataset.histShow)) o.hidden.delete(k);
+		if (a.dataset.histHide) for (const k of JSON.parse(a.dataset.histHide)) o.hidden.add(k);
 		setOpts(tabId, o);
 		return true;
 	}

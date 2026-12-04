@@ -208,6 +208,12 @@
 					}
 				}
 				Object.assign(merged.itemNames, sv.itemNames || {});
+				// WHAT: Item database (ItemScan.lua, Sets view): the one scanned or refreshed most recently wins.
+				// WHY:  It describes the whole account, not a character; a newer copy already holds everything older ones
+				//       have. Missing from this merge, the served dashboard said "do a scan" though the file had one.
+				const idb = sv.itemDB;
+				const stamp = d => Math.max((d && d.collectedAt) || 0, (d && d.scannedAt) || 0);
+				if (idb && idb.items && (!merged.itemDB || stamp(idb) > stamp(merged.itemDB))) merged.itemDB = idb;
 				// WHAT: GearQuest upgrade lists (Upgrades.lua): the newest check of each character wins.
 				for (const [key, up] of Object.entries(sv.upgrades || {})) {
 					if (!merged.upgrades[key] || (up.scanned || 0) > (merged.upgrades[key].scanned || 0)) merged.upgrades[key] = up;
@@ -666,8 +672,12 @@
 		// WHAT: Talents view only exists for Forever (its trees/builds are Forever's; Retail's talent system differs).
 		// WHAT: Crafting view wherever the addon has saved recipes (it also works on Retail's profession window).
 		const hasCrafters = !!(model && model.crafting && Object.keys(model.crafting.crafters).length);
+		// WHAT: Sets view wherever the addon has saved an item database (built by /attsummary scanitems), and always on
+		//       Forever so the page can explain how to make one.
+		const hasItems = !!(model && model.itemDB);
 		const views = [['table', 'Table'], ['history', 'History']].concat(tabId === 'forever' ? [['talents', 'Talents']] : [])
-			.concat(tabId === 'forever' || hasCrafters ? [['crafting', 'Crafting']] : []);
+			.concat(tabId === 'forever' || hasCrafters ? [['crafting', 'Crafting']] : [])
+			.concat(tabId === 'forever' || hasItems ? [['sets', 'Sets'], ['weapons', 'Weapons']] : []);
 		const savedView = localStorage.getItem('attsum.view.' + tabId);
 		const view = views.some(([v]) => v === savedView) ? savedView : 'table';
 		const viewSwitch = model ? `<span class="seg view">` + views.map(([v, l]) =>
@@ -686,11 +696,23 @@
 
 		// WHAT: Content: table, or instructions / error.
 		const content = document.getElementById('content');
+		// WHAT: The 3D preview panel belongs to the Sets and Weapons views; close it on any other view or tab without data.
+		if (window.AttViewer && !(model && (view === 'sets' || view === 'weapons'))) AttViewer.close();
 		if (model && view === 'crafting') {
 			// WHAT: Crafting view (crafting-view.js): ticked crafts → mail list. Shown even with no dashboard characters,
 			//       since a crafter or bank alt may be all that's saved.
 			content.innerHTML = AttCraftView.html(model, tabId);
 			AttCraftView.afterRender(content);
+			content.model = null;
+		} else if (model && view === 'sets') {
+			// WHAT: Sets view (sets-view.js): item sets and collected looks.
+			content.innerHTML = AttSetsView.html(model, tabId);
+			AttSetsView.afterRender(content);
+			content.model = null;
+		} else if (model && view === 'weapons') {
+			// WHAT: Weapons view (weapons-view.js): weapon / shield / off-hand looks with the 3D preview.
+			content.innerHTML = AttWeaponsView.html(model, tabId);
+			AttWeaponsView.afterRender(content);
 			content.model = null;
 		} else if (model && model.chars.length && view === 'talents') {
 			// WHAT: Talents view (talents-view.js): build per character + next talent + build editor.
@@ -771,6 +793,8 @@
 		if (AttHistory.handleClick(ev.target, state.active)) { render(); return; }
 		if (AttTalentView.handleClick(ev.target, ev)) { render(); return; }
 		if (AttCraftView.handleClick(ev.target)) { render(); return; }
+		if (AttSetsView.handleClick(ev.target, state.active)) { render(); return; }
+		if (AttWeaponsView.handleClick(ev.target, state.active)) { render(); return; }
 		// WHAT: Corner sort switch (Name | Level).
 		const sortLink = ev.target.closest('[data-sort]');
 		if (sortLink) {
@@ -805,6 +829,8 @@
 	document.addEventListener('change', ev => {
 		if (AttTalentView.handleChange(ev.target)) { render(); return; }
 		if (AttCraftView.handleChange(ev.target)) { render(); return; }
+		if (AttSetsView.handleChange(ev.target, state.active)) { render(); return; }
+		if (AttWeaponsView.handleChange(ev.target, state.active)) { render(); return; }
 		if (ev.target.id === 'grouping') {
 			localStorage.setItem('attsum.grouping.' + state.active, ev.target.value);
 			render();
@@ -816,7 +842,17 @@
 	});
 
 	// WHAT: Talents editor: typing a build name, and right-click to remove a talent's last point.
-	document.addEventListener('input', ev => { AttTalentView.handleInput(ev.target); AttCraftView.handleInput(ev.target); });
+	document.addEventListener('input', ev => {
+		AttTalentView.handleInput(ev.target); AttCraftView.handleInput(ev.target); AttSetsView.handleInput(ev.target, state.active);
+		// WHAT: The Weapons search's first keystroke re-renders (the page shows one batch until a search needs them all);
+		//       focus and caret go back into the box so typing carries on.
+		if (AttWeaponsView.handleInput(ev.target, state.active) === 'render') {
+			const caret = ev.target.selectionStart;
+			render();
+			const box = document.getElementById('weapons-find');
+			if (box) { box.focus(); box.setSelectionRange(caret, caret); }
+		}
+	});
 	document.addEventListener('contextmenu', ev => {
 		if (AttTalentView.handleContextMenu(ev.target)) { ev.preventDefault(); render(); }
 	});

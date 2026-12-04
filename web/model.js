@@ -577,6 +577,8 @@
 				{ id: 'professions', title: 'Professions', rows: buildProfessions(chars) },
 			],
 			meta: data.meta || {},
+			// WHAT: The addon's item database (ItemScan.lua) for the Sets view (sets.js / sets-view.js), untouched.
+			itemDB: data.itemDB || null,
 			// WHAT: Raw crafting data for the Crafting view (crafting-view.js), passed through untouched.
 			// WHY:  It covers ignored characters too (the bank alt holds the materials), unlike `chars`.
 			crafting: {
@@ -586,7 +588,8 @@
 		};
 	}
 
-	const api = { buildModel, percent, restedOf, CLASS_COLORS };
+	// NOTE: raceRank / FACTION_ORDER are shared so the Crafting view groups races in the same order as the table.
+	const api = { buildModel, percent, restedOf, CLASS_COLORS, raceRank, FACTION_ORDER };
 	if (typeof module !== 'undefined' && module.exports) module.exports = api;
 	else root.AttModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);

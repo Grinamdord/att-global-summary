@@ -215,7 +215,18 @@ table.matrix { border-collapse: separate; border-spacing: 0; }
 .hist-controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .hist-controls .hint { color: var(--muted); font-size: 12px; margin-left: 6px; }
 .hist-title { font-size: 15px; font-weight: 600; margin: 16px 0 6px; }
-.hist-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 8px; }
+/* WHAT: Legend = Select all/none, then one row per race: race name in a fixed-width column, its characters beside it.
+   WHY:  A row per race lines the races up so each race's shared line style is easy to compare. */
+.hist-legend { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.hist-all { margin-bottom: 4px; }
+.hist-race { display: flex; align-items: flex-start; gap: 14px; }
+.hist-race .chips { display: flex; flex-wrap: wrap; gap: 4px 14px; flex: 1; min-width: 0; }
+.hist-legend .race { display: inline-flex; align-items: center; gap: 6px; min-width: 130px; cursor: pointer; padding: 2px 4px;
+	border-radius: 3px; user-select: none; color: var(--muted); font-weight: 600; text-transform: uppercase; font-size: 12px; }
+.hist-legend .race:hover { background: var(--header); color: var(--text); }
+/* WHAT: All of a race hidden = dimmed and struck; some hidden = italic. WHY: Shows the race's state at a glance. */
+.hist-legend .race.off { opacity: .4; text-decoration: line-through; }
+.hist-legend .race.part { font-style: italic; }
 .hist-legend .chip { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; padding: 2px 4px; border-radius: 3px; user-select: none; }
 .hist-legend .chip:hover { background: var(--header); }
 .hist-legend .chip .v { color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -455,3 +466,103 @@ table.matrix { border-collapse: separate; border-spacing: 0; }
 .cr-cons-row input { width: 56px; }
 .cr-dim { opacity: .65; cursor: default; }
 .cr-pad { padding: 0 12px; }
+/* Crafting view: race headings that group alts and crafters (crafting-view.js byRace / raceHead). */
+.cr-race { margin: 14px 0 6px; padding-bottom: 3px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; border-bottom: 1px solid var(--line); }
+
+/* ---------------------------------------------------------------------------------------------
+   Sets view (sets-view.js)
+   WHAT: Controls row, summary line, and a grid of set cards (title, tags, progress bar, piece list).
+   WHY:  Hundreds of sets: cards in a responsive grid scan faster than one long table.
+   --------------------------------------------------------------------------------------------- */
+.st { padding: 14px 20px; }
+.st-controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.st-controls select, .st-controls input[type=search] { background: var(--header); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 5px 8px; }
+.st-controls input[type=search] { min-width: 180px; }
+.st-check { display: inline-flex; gap: 5px; align-items: center; color: var(--muted); }
+.st-summary { margin: 14px 0 10px; }
+.st-note { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.st-empty { color: var(--muted); }
+.st-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; }
+.st-card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; }
+/* WHAT: A complete set gets a green edge. WHY: Finished sets stand out when browsing by most collected. */
+.st-card.done { border-color: #2f7d3a; }
+.st-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.st-title { font-weight: 600; }
+.st-tags { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.st-progress { display: flex; align-items: center; gap: 8px; margin: 6px 0 8px; }
+.st-bar { flex: 1; height: 6px; background: var(--header); border-radius: 3px; overflow: hidden; }
+.st-bar span { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.st-card.done .st-bar span { background: #3fae4e; }
+.st-count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.st-pieces { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+/* WHAT: Piece row: mark, slot, name, source (source cut with an ellipsis; the full text is in the hover tooltip). */
+.st-piece { display: grid; grid-template-columns: 16px 74px auto 1fr; gap: 6px; align-items: baseline; line-height: 1.6; cursor: help; }
+.st-piece.nolook { opacity: .55; }
+.st-mark { color: var(--muted); text-align: center; }
+.st-mark.got { color: #3fae4e; font-weight: 700; }
+.st-slot { color: var(--muted); font-size: 12px; }
+.st-from { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+/* WHAT: A row for several versions of one piece: ◐ when only some versions are collected; "· 1 of 3 versions" muted. */
+.st-mark.part { color: #d8b84a; }
+.st-ver { color: var(--muted); font-size: 12px; }
+
+/* ---------- Weapons view (weapons-view.js; shares the Sets view's card styles) ---------- */
+/* WHAT: Mark before the name; the items giving the look listed under it, source cut with an ellipsis. */
+.wp-card .st-head { justify-content: flex-start; }
+.wp-card .st-title { flex: 1; }
+.wp-share { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+.wp-items { list-style: none; margin: 6px 0 0; padding: 0; font-size: 13px; }
+.wp-item { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: baseline; line-height: 1.6; cursor: help; }
+.wp-more { text-align: center; margin: 14px 0; }
+
+/* ---------- Sets: 3D preview panel (viewer3d.js) ---------- */
+/* WHAT: "3D" button at the end of a card's header; the previewed card gets an accent edge. */
+.st-3d { padding: 1px 7px; font-size: 11px; font-weight: 600; cursor: pointer; background: var(--header); color: var(--text);
+	border: 1px solid var(--line); border-radius: 4px; align-self: center; }
+.st-3d:hover { color: var(--accent); border-color: var(--accent); }
+.st-card.previewing { border-color: var(--accent); }
+/* WHAT: Panel fixed on the right, under the toolbar (top set from JS); the page narrows to make room.
+   WHY:  The sets stay scrollable beside the model, so switching sets is one click. */
+.v3 { position: fixed; right: 0; bottom: 0; width: 380px; z-index: 25; background: var(--panel);
+	border-left: 1px solid var(--line); display: flex; flex-direction: column; overflow-y: auto; }
+.v3[hidden] { display: none; }
+body.v3-open #content { margin-right: 380px; }
+.v3-ctl { padding: 10px 12px 0; }
+.v3-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.v3-title { font-weight: 600; flex: 1; }
+.v3-close { background: none; border: 0; color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.v3-close:hover { color: var(--text); }
+.v3-controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.v3-pickers { display: grid; gap: 4px; margin-top: 8px; }
+.v3-pick { display: grid; grid-template-columns: 74px 1fr; gap: 6px; align-items: center; }
+.v3-pick span { color: var(--muted); font-size: 12px; }
+.v3-pick select { min-width: 0; }
+.v3-hint { color: var(--muted); font-size: 11px; margin: 8px 0 0; }
+.v3-notes { color: var(--muted); font-size: 12px; margin: 6px 0 0; padding-left: 16px; }
+/* WHAT: "Try on" search: a box, a result list under it, and chips for what's tried on. */
+.v3-try { padding: 8px 12px 0; position: relative; }
+.v3-try[hidden] { display: none; }
+.v3-try-input { width: 100%; box-sizing: border-box; }
+.v3-try-results { list-style: none; margin: 0; padding: 0; position: absolute; left: 12px; right: 12px; z-index: 5;
+	background: var(--header); border: 1px solid var(--line); border-radius: 4px; max-height: 320px; overflow-y: auto; }
+.v3-try-results:empty { display: none; }
+.v3-try-results li { display: grid; grid-template-columns: 16px 1fr auto; gap: 6px; padding: 4px 8px; cursor: pointer; align-items: baseline; }
+.v3-try-results li:hover { background: var(--panel); }
+.v3-try-results .v3-try-none { display: block; color: var(--muted); cursor: default; }
+.v3-try-type { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.v3-try-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.v3-try-chips:empty { display: none; }
+.v3-chip { background: var(--header); border: 1px solid var(--line); border-radius: 12px; padding: 2px 4px 2px 10px; font-size: 12px; }
+.v3-chip button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 14px; padding: 0 4px; }
+.v3-chip button:hover { color: var(--text); }
+/* WHAT: The model's stage: fills the rest of the panel, at least 420px tall. */
+.v3-stage { flex: 1; min-height: 420px; display: flex; padding: 8px 12px 12px; position: relative; }
+.v3-canvas { flex: 1; min-height: 420px; background: #20242b; border-radius: 6px; overflow: hidden; display: flex; }
+.v3-msg { color: var(--muted); margin: auto; text-align: center; padding: 0 20px; }
+/* WHAT: Loading overlay: a spinner over the (dimmed) previous model until the new one has loaded. */
+.v3-busy { position: absolute; inset: 8px 12px 12px; display: flex; flex-direction: column; gap: 10px; align-items: center;
+	justify-content: center; background: rgba(20, 22, 26, .55); border-radius: 6px; color: var(--text); z-index: 2; }
+.v3-busy[hidden] { display: none; }
+.v3-spin { width: 34px; height: 34px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%;
+	animation: v3spin .8s linear infinite; }
+@keyframes v3spin { to { transform: rotate(360deg); } }
