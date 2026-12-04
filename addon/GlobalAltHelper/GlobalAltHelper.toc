@@ -14,7 +14,7 @@
 ## Category-zhTW: 戰隊收藏
 ## Notes: Unofficial AllTheThings companion: saves every character's collection progress, gold, rested XP and talents for the Global Alt Helper dashboard.
 ## Author: Grinamdord
-## Version: 0.1.1
+## Version: 0.2.0
 ## Dependencies: AllTheThings
 ## SavedVariables: GlobalAltHelper
 ## AddonCompartmentFunc: GlobalAltHelper_OnCompartmentClick
