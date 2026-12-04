@@ -1274,15 +1274,36 @@ local function ConfirmSave()
 	StaticPopup_Show("GLOBALALTHELPER_CONFIRM_SAVE")
 end
 
+-- WHAT: When this session loaded (login or /reload), set when this file runs.
+-- WHY:  WoW writes the saved file at logout / reload, so the copy the dashboard reads is the one from just before this
+--       session: "the dashboard has your numbers as of <this time>". Anything changed since reaches it at the next
+--       logout, /reload or Save now. (A character's lastUpdated isn't used: a /gah scan during play moves it without
+--       writing the file.)
+local sessionLoadedAt = time()
+-- WHAT: Whether this character was already in the saved file when the session loaded (set at PLAYER_LOGIN, before
+--       any scan). WHY: A /gah scan during play adds or updates the entry in memory only; the file still lacks it.
+local savedAtLoad = false
+
+-- WHAT: The dashboard line for this character: as of when, or "not yet" for a character never saved before.
+-- WHY:  The addon can't see whether the dashboard program is running (WoW gives addons no way to talk to other
+--       programs); what it can say truthfully is how fresh the data the dashboard reads is.
+local function DashboardFreshness()
+	if not savedAtLoad then
+		return "Dashboard: this character's numbers arrive at your first logout or Save now."
+	end
+	return "Dashboard has this character's numbers as of " .. date("%H:%M", sessionLoadedAt) .. " (login / reload)."
+end
+ns.DashboardFreshness = DashboardFreshness
+
+-- WHAT: How to open the dashboard (options window and the first-login hint share it).
+local DASHBOARD_HINT = "View it in your browser: double-click Start Dashboard.cmd in the dashboard folder (it opens http://127.0.0.1:8765)."
+
 -- WHAT: Tooltip text shared by the minimap button and the AddOns compartment entry.
 local function ShowSaveTooltip(owner)
 	GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
 	GameTooltip:AddLine("Global Alt Helper")
 	GameTooltip:AddLine("Click: options, save now, ignore characters", 1, 1, 1)
-	local entry = GlobalAltHelper and GlobalAltHelper.characters and GlobalAltHelper.characters[GetCharacterKey()]
-	if entry and entry.lastUpdated then
-		GameTooltip:AddLine("Last saved scan: " .. date("%Y-%m-%d %H:%M", entry.lastUpdated), 0.7, 0.7, 0.7)
-	end
+	GameTooltip:AddLine(DashboardFreshness(), 0.7, 0.7, 0.7, true)
 	GameTooltip:AddLine("Drag to move around the minimap", 0.7, 0.7, 0.7)
 	GameTooltip:Show()
 end
@@ -1361,9 +1382,7 @@ local function RefreshOptions()
 	if not optionsFrame then return end
 	local db = InitDB()
 	local f = optionsFrame
-	local entry = db.characters[GetCharacterKey()]
-	f.lastSaved:SetText("Last saved scan (this character): " ..
-		((entry and entry.lastUpdated) and date("%Y-%m-%d %H:%M", entry.lastUpdated) or "never"))
+	f.lastSaved:SetText(DashboardFreshness())
 	f.autoCheck:SetChecked(db.config.autoScan and true or false)
 	f.minimapCheck:SetChecked(not db.config.minimapHidden)
 	f.craftCheck:SetChecked(db.config.craftTooltip ~= false)
@@ -1398,8 +1417,8 @@ end
 --       UIPanelScrollFrameTemplate) exist on both Retail and Classic-era clients, unlike the newer menu APIs.
 local function CreateOptions()
 	local f = CreateFrame("Frame", "GlobalAltHelperOptions", UIParent, "BasicFrameTemplateWithInset")
-	-- WHAT: 70px taller than before. WHY: Room for the item database section above the character list.
-	f:SetSize(330, 526)
+	-- WHAT: Room for the item database and dashboard sections above the character list.
+	f:SetSize(330, 578)
 	f:SetPoint("CENTER")
 	f:SetFrameStrata("DIALOG")
 	f:SetClampedToScreen(true)
@@ -1423,8 +1442,10 @@ local function CreateOptions()
 	save:SetText("Save now for dashboard")
 	save:SetScript("OnClick", function() ConfirmSave() end)
 
+	-- WHAT: How fresh the dashboard's copy is (DashboardFreshness); up to two lines, wrapped to the window.
 	f.lastSaved = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	f.lastSaved:SetPoint("TOP", save, "BOTTOM", 0, -6)
+	f.lastSaved:SetWidth(296)
 
 	f.autoCheck = CreateCheck(f, "Recalculate on logout")
 	f.autoCheck:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -96)
@@ -1479,8 +1500,19 @@ local function CreateOptions()
 	f.scanInfo = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	f.scanInfo:SetPoint("TOPLEFT", f.scanButton, "BOTTOMLEFT", 2, -4)
 
+	-- WHAT: Dashboard section: where to see the numbers. WHY: User request: help players who don't know the dashboard
+	--       is a separate program (the addon can't check whether it's running, so it explains how to start it).
+	local dashHeader = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	dashHeader:SetPoint("TOPLEFT", f.scanInfo, "BOTTOMLEFT", 0, -12)
+	dashHeader:SetText("Dashboard (web page)")
+	local dashText = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	dashText:SetPoint("TOPLEFT", dashHeader, "BOTTOMLEFT", 0, -4)
+	dashText:SetWidth(296)
+	dashText:SetJustifyH("LEFT")
+	dashText:SetText(DASHBOARD_HINT)
+
 	local header = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	header:SetPoint("TOPLEFT", f.scanInfo, "BOTTOMLEFT", 0, -12)
+	header:SetPoint("TOPLEFT", dashText, "BOTTOMLEFT", 0, -12)
 	header:SetText("Characters (uncheck to ignore)")
 
 	-- WHAT: Scrollable character list.
@@ -1608,6 +1640,15 @@ frame:SetScript("OnEvent", function(_, event, arg1)
 	elseif event == "PLAYER_LOGIN" then
 		-- WHAT: Create the minimap button once the UI (and Minimap) exists.
 		CreateMinimapButton()
+		-- WHAT: One-time hint on the very first login with the addon: the numbers are shown on the dashboard.
+		-- WHY:  The addon itself shows no tables; a new player might not know the dashboard is a separate program.
+		local db = InitDB()
+		savedAtLoad = db.characters[GetCharacterKey()] ~= nil
+		if not db.config.welcomed then
+			db.config.welcomed = true
+			Print("Saves every character's progress for the Global Alt Helper dashboard when you log out.")
+			Print(DASHBOARD_HINT)
+		end
 
 	elseif event == "PLAYER_ENTERING_WORLD" then
 		-- WHAT: Note the level on entering the world. WHY: A known-good reading early, before anything at logout.

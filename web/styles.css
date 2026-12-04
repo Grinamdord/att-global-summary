@@ -506,6 +506,19 @@ table.matrix { border-collapse: separate; border-spacing: 0; }
 .st-mark.part { color: #d8b84a; }
 .st-ver { color: var(--muted); font-size: 12px; }
 
+/* ---------- Connection to the dashboard server (app.js linkLightHtml / linkBannerHtml) ---------- */
+/* WHAT: Toolbar light: green Live, red Server stopped, grey Not connected; hover text explains. */
+.link-light { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: help;
+	padding: 2px 8px; border: 1px solid var(--line); border-radius: 10px; white-space: nowrap; }
+.link-light .dot { width: 8px; height: 8px; border-radius: 50%; background: #6b7385; }
+.link-light.live .dot { background: #3fae4e; box-shadow: 0 0 4px #3fae4e; }
+.link-light.down { color: #ff8a80; border-color: #8a3a3a; }
+.link-light.down .dot { background: #e5534b; }
+/* WHAT: Banner under the toolbar, above every view. */
+.link-banner { padding: 8px 14px; font-size: 13px; border-bottom: 1px solid var(--line); }
+.link-banner.down { background: #3a1d1d; color: #ffd6d3; }
+.link-banner.file { background: #2a2616; color: #f1e3b0; }
+
 /* ---------- Weapons view (weapons-view.js; shares the Sets view's card styles) ---------- */
 /* WHAT: Mark before the name; the items giving the look listed under it, source cut with an ellipsis. */
 .wp-card .st-head { justify-content: flex-start; }

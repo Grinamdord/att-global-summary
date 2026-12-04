@@ -504,14 +504,18 @@ def main():
     except OSError:
         # WHAT: Port already in use, most likely because the dashboard server is already running. Just open the page
         #       (unless --no-browser was given).
-        print(f"Dashboard server already running? Open {url}")
+        print(f"The dashboard is already running (another window has it). Opening {url}")
         if open_browser:
             webbrowser.open(url)
         return
     for flavor in FLAVORS:
         found = find_exports(flavor)
         print(f"{flavor}: " + (", ".join(found) if found else "no export found yet"))
-    print(f"Dashboard: {url}  (close this window to stop)")
+    # WHAT: Say plainly that this window is the dashboard. WHY: A console window looks like leftover clutter; closing
+    #       it stops the dashboard (the page then shows "Server stopped"), so say so before it happens.
+    print()
+    print(f"Global Alt Helper dashboard is running at {url}")
+    print("Keep this window open while you use the dashboard: closing it stops the dashboard.")
     # WHAT: Open the browser unless --no-browser was given.
     # WHY:  The flag allows headless testing without popping a window on the user's screen.
     if open_browser:

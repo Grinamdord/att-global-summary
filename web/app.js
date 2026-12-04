@@ -21,8 +21,12 @@
 	const FILE_NAME = 'GlobalAltHelper.lua';
 
 	// WHAT: Per-tab runtime state. `server` = true when served by serve.py (automatic loading, no file picking).
+	// WHAT: link = connection to serve.py: 'live' (answering), 'down' (stopped answering), 'file' (page opened without
+	//       it), 'preview' (test pages with preloaded data: no light, no banner). checkedAt = last successful poll (ms).
 	const state = {
 		server: false,
+		link: 'file',
+		checkedAt: 0,
 		serverSeen: {},
 		active: localStorage.getItem('attsum.tab') || TABS[0].id,
 		tabs: Object.fromEntries(TABS.map(t => [t.id, { handle: null, data: null, error: null, fileName: null, lastModified: null, needsPermission: false }])),
@@ -253,13 +257,48 @@
 					changed = true;
 				}
 			}
+			state.checkedAt = Date.now();
+			// WHAT: Back from 'down': clear the banner and redraw (the data reloaded above if anything changed meanwhile).
+			const recovered = state.link !== 'live';
+			state.link = 'live';
 			// WHAT: Don't redraw while the user is typing a build name (it would drop the cursor); the next poll catches up.
-			if (changed && !AttTalentView.isTyping()) render();
+			if ((changed || recovered) && !AttTalentView.isTyping()) render(); else updateLinkLight();
 		} catch (e) {
-			// WHAT: Server stopped (window closed) — say so instead of silently showing stale data.
-			const t = state.tabs[state.active];
-			if (!t.error) { t.error = 'Lost connection to the dashboard server. Double-click "Start Dashboard.cmd" again.'; render(); }
+			// WHAT: Server stopped (its window was closed): show the banner on every view instead of silently keeping
+			//       stale data; polling carries on, so the page reconnects by itself when the server is back.
+			if (state.link !== 'down') { state.link = 'down'; render(); }
 		}
+	}
+
+	// WHAT: The toolbar's connection light and its hover text, without a full redraw.
+	// WHY:  The hover text shows when the server last answered; updating it on every 5-second poll by re-rendering
+	//       the whole page would be wasteful (and would reset scroll-sensitive views).
+	function linkLightHtml() {
+		if (state.link === 'preview') return '';
+		const label = { live: 'Live', down: 'Server stopped', file: 'Not connected' }[state.link];
+		return `<span class="link-light ${state.link}" title="${esc(linkTitle())}"><span class="dot"></span>${label}</span>`;
+	}
+	function linkTitle() {
+		const t = state.tabs[state.active];
+		const time = ms => new Date(ms).toLocaleTimeString();
+		if (state.link === 'live') return `The dashboard server is running (checked ${time(state.checkedAt)}).` +
+			(t.lastModified ? ` The game last saved your data at ${new Date(t.lastModified).toLocaleString()}.` : '') +
+			' This page updates by itself.';
+		if (state.link === 'down') return 'The dashboard server stopped answering' + (state.checkedAt ? ` (last reply ${time(state.checkedAt)})` : '') +
+			'. Double-click Start Dashboard.cmd; this page reconnects by itself.';
+		return 'This page was opened without the dashboard server. Double-click Start Dashboard.cmd instead.';
+	}
+	function updateLinkLight() {
+		const el = document.querySelector('.link-light');
+		if (el) el.title = linkTitle();
+	}
+	// WHAT: The banner under the toolbar when the server is stopped or was never used; empty when live.
+	function linkBannerHtml() {
+		if (state.link === 'down') return `<div class="link-banner down"><b>⚠ The dashboard server stopped</b>, so this page isn't ` +
+			`updating. Double-click <b>Start Dashboard.cmd</b> (or reopen its window); this page reconnects by itself.</div>`;
+		if (state.link === 'file') return `<div class="link-banner file">This page was opened directly, so it can't update by itself, ` +
+			`save talent plans or crafting ticks, or show 3D previews. Double-click <b>Start Dashboard.cmd</b> instead.</div>`;
+		return '';
 	}
 
 	// WHAT: Reads the tab's remembered file handle (asking for permission only if `interactive`).
@@ -687,12 +726,17 @@
 			(model && view === 'table' ? `<button id="collapse-all">Collapse all</button><button id="expand-all">Expand all</button>${grpSwitch}` +
 				// WHAT: Row sort switch (within each group).
 				`<select id="sort"><option value="name"${sortBy === 'name' ? ' selected' : ''}>Sort: Name</option><option value="level"${sortBy === 'level' ? ' selected' : ''}>Sort: Level</option></select>` : '') +
-			`<span class="fileinfo">${fileInfo}${state.server && t.fileName ? ' · updates automatically' : ''}</span>` +
+			linkLightHtml() +
+			`<span class="fileinfo">${fileInfo}${state.link === 'live' && t.fileName ? ' · updates automatically' : ''}</span>` +
 			// WHAT: File controls only when the page was opened directly from disk (no serve.py).
 			(state.server ? '' :
 				(t.needsPermission ? `<button id="reconnect">Reconnect file</button>` : '') +
 				(t.handle && !t.needsPermission ? `<button id="refresh">Refresh</button>` : '') +
 				`<button id="pick">${t.fileName ? 'Change file…' : 'Choose file…'}</button>`);
+
+		// WHAT: Connection banner (server stopped / page opened without it), on every view.
+		const linkbar = document.getElementById('linkbar');
+		if (linkbar) linkbar.innerHTML = linkBannerHtml();
 
 		// WHAT: Content: table, or instructions / error.
 		const content = document.getElementById('content');
@@ -897,6 +941,7 @@
 		// WHAT: Optional preloaded file text per tab ({ forever: "<lua text>" }), set by a test page before app.js loads.
 		// WHY:  Lets the layout be tested (e.g. headless screenshots) without the interactive file picker.
 		if (window.ATTSUM_PRELOAD) {
+			state.link = 'preview';
 			for (const [tabId, text] of Object.entries(window.ATTSUM_PRELOAD)) {
 				if (state.tabs[tabId]) ingest(tabId, text, FILE_NAME + ' (preloaded)', Date.now());
 			}
@@ -912,6 +957,8 @@
 				const probe = await fetch('/api/files', { cache: 'no-store' });
 				if (probe.ok) {
 					state.server = true;
+					state.link = 'live';
+					state.checkedAt = Date.now();
 					// WHAT: Talent plans live in the project folder via serve.py (see talents-view.js).
 					await AttTalentView.init(render, true);
 					// WHAT: Crafting ticks live in the project folder too (data/craft-picks.json).
